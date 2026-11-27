@@ -1,0 +1,31 @@
+{
+  "name": "smart-lorawan-motor-webservice",
+  "version": "1.0.0",
+  "description": "KKSakthiFarms Smart LoRaWAN Motor Controller - Master & Slave Web Service & PWA",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "compression": "^1.7.4",
+    "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
+    "express": "^4.21.2",
+    "mongodb": "^7.9.1"
+  },
+  "keywords": [
+    "lorawan",
+    "motor-controller",
+    "kksakthi-farms",
+    "esp32-master",
+    "pic18f25k22-slave",
+    "iot",
+    "render",
+    "pwa"
+  ],
+  "license": "MIT"
+}

@@ -1,0 +1,11 @@
+{
+  "name": "KKSakthiFarms Smart Motor Controller",
+  "short_name": "KKSakthiFarms",
+  "description": "Agricultural & Industrial Wireless Automation - KKSakthiFarms Smart LoRaWAN Motor Starter Controller",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1B5E20",
+  "theme_color": "#1B5E20",
+  "icons": []
+}

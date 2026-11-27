@@ -1,0 +1,3149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="theme-color" content="#1B5E20" />
+  <title>KKSakthiFarms Smart Motor Controller</title>
+  <link rel="manifest" href="/manifest.json" />
+  <style>
+    :root {
+      --primary: #1B5E20;
+      --on-primary: #FFFFFF;
+      --primary-container: #A5D6A7;
+      --on-primary-container: #002105;
+      --secondary: #00695C;
+      --on-secondary: #FFFFFF;
+      --secondary-container: #80CBC4;
+      --on-secondary-container: #00201B;
+      --tertiary: #E65100;
+      --on-tertiary: #FFFFFF;
+      --tertiary-container: #FFE0B2;
+      --on-tertiary-container: #5D2800;
+      --background: #F8FAF8;
+      --surface: #FFFFFF;
+      --surface-variant: #ECEEEB;
+      --text-primary: #1A1C19;
+      --text-secondary: #555D53;
+      --divider: #E0E4DE;
+      --status-online: #2E7D32;
+      --status-warning: #F57C00;
+      --status-error: #C62828;
+      --shadow-card: 0 2px 6px rgba(0, 33, 5, 0.07);
+      --shadow-elevated: 0 8px 28px rgba(0, 33, 5, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Oxygen, Ubuntu, sans-serif;
+      background-color: #102812;
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+    }
+
+    /* Desktop Top Utility Bar */
+    .web-utility-bar {
+      width: 100%;
+      background: #0B1D0D;
+      color: #D7E8D8;
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      border-bottom: 1px solid rgba(165, 214, 167, 0.18);
+      z-index: 100;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .web-utility-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(46, 125, 50, 0.35);
+      color: #A5D6A7;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid rgba(165, 214, 167, 0.3);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #4CAF50;
+      box-shadow: 0 0 6px #4CAF50;
+    }
+
+    .web-utility-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .util-btn {
+      background: rgba(255, 255, 255, 0.1);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: 5px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    .util-btn:hover {
+      background: rgba(165, 214, 167, 0.22);
+      border-color: var(--primary-container);
+    }
+
+    .util-btn.apk-btn {
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      border-color: var(--primary-container);
+      font-weight: 700;
+    }
+
+    .util-btn.apk-btn:hover {
+      background: #81C784;
+    }
+
+    .util-btn.secondary-btn {
+      background: var(--secondary-container);
+      color: var(--on-secondary-container);
+      border-color: var(--secondary-container);
+      font-weight: 700;
+    }
+
+    .util-btn.secondary-btn:hover {
+      background: #4DB6AC;
+    }
+
+    /* App Shell Container */
+    .app-shell {
+      width: 100%;
+      max-width: 480px;
+      min-height: calc(100vh - 45px);
+      background: var(--background);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 12px 48px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+      transition: max-width 0.25s ease;
+    }
+
+    body.wide-layout .app-shell {
+      max-width: 1080px;
+    }
+
+    @media (max-width: 600px) {
+      .app-shell {
+        max-width: 100%;
+        min-height: 100vh;
+        box-shadow: none;
+      }
+    }
+
+    /* Screen View Containers */
+    .screen {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      min-height: 100%;
+      background: var(--background);
+      animation: fadeIn 0.2s ease-out;
+    }
+
+    .screen.active {
+      display: flex;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ======================================================================
+       SCREEN 1: SPLASH SCREEN
+       ====================================================================== */
+    #screen-splash {
+      position: relative;
+      background-color: var(--primary);
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      min-height: calc(100vh - 45px);
+      color: var(--on-primary);
+      overflow: hidden;
+    }
+
+    .splash-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 33, 5, 0.65);
+      z-index: 2;
+    }
+
+    .splash-content {
+      position: relative;
+      z-index: 3;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .splash-welcome {
+      margin-top: 24px;
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--on-primary);
+      letter-spacing: 0.3px;
+    }
+
+    .splash-tagline {
+      margin-top: 8px;
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    .splash-progress-wrap {
+      position: absolute;
+      bottom: 48px;
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .linear-progress {
+      width: 160px;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.27);
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .linear-progress-bar {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 45%;
+      background: #FFFFFF;
+      border-radius: 4px;
+      animation: indeterminate 1.2s infinite ease-in-out;
+    }
+
+    @keyframes indeterminate {
+      0% { left: -45%; }
+      100% { left: 100%; }
+    }
+
+    /* ======================================================================
+       MATERIAL APP BAR / TOOLBAR
+       ====================================================================== */
+    .app-bar {
+      background: var(--primary);
+      color: var(--on-primary);
+      min-height: 56px;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .toolbar-nav-btn {
+      background: transparent;
+      border: none;
+      color: var(--on-primary);
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s;
+      flex-shrink: 0;
+    }
+
+    .toolbar-nav-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .toolbar-title {
+      font-size: 17px;
+      font-weight: 600;
+      line-height: 1.25;
+      flex: 1;
+      letter-spacing: 0.2px;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ======================================================================
+       SCREEN 2: DASHBOARD
+       ====================================================================== */
+    .scroll-content {
+      padding: 16px;
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    .info-badge-card {
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .info-badge-text {
+      flex: 1;
+    }
+
+    .info-badge-cid {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--on-primary-container);
+    }
+
+    .info-badge-ip {
+      font-size: 12px;
+      margin-top: 3px;
+      color: var(--on-primary-container);
+      opacity: 0.9;
+    }
+
+    .cards-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    body.wide-layout .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .action-card {
+      background: var(--surface);
+      border: 1px solid var(--divider);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      cursor: pointer;
+      box-shadow: var(--shadow-card);
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+      text-align: left;
+      width: 100%;
+    }
+
+    .action-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(27, 94, 32, 0.12);
+      border-color: var(--primary-container);
+    }
+
+    .action-card:active {
+      transform: scale(0.99);
+    }
+
+    .action-card-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: var(--surface-variant);
+    }
+
+    .action-card-body {
+      flex: 1;
+    }
+
+    .action-card-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .action-card-desc {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 3px;
+      line-height: 1.35;
+    }
+
+    .action-card-chevron {
+      color: var(--text-secondary);
+      opacity: 0.5;
+    }
+
+    /* ======================================================================
+       SCREEN 3: SETTINGS & IP CONFIG
+       ====================================================================== */
+    .section-label {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 8px;
+    }
+
+    .outlined-field {
+      position: relative;
+      margin-top: 8px;
+    }
+
+    .outlined-field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--primary);
+      margin-bottom: 5px;
+    }
+
+    .outlined-field input, .outlined-field select {
+      width: 100%;
+      padding: 11px 12px;
+      font-size: 14px;
+      border: 2px solid var(--divider);
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--text-primary);
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .outlined-field input:focus, .outlined-field select:focus {
+      border-color: var(--primary);
+    }
+
+    .field-helper {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 5px;
+    }
+
+    .divider-line {
+      height: 1px;
+      background: var(--divider);
+      margin: 20px 0;
+    }
+
+    .m3-btn {
+      width: 100%;
+      min-height: 48px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: opacity 0.15s, transform 0.1s, background 0.15s;
+      border: none;
+      padding: 0 16px;
+    }
+
+    .m3-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .m3-btn-filled {
+      background: var(--primary);
+      color: var(--on-primary);
+    }
+
+    .m3-btn-filled:hover:not(:disabled) {
+      background: #144A18;
+    }
+
+    .m3-btn-tonal {
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+    }
+
+    .m3-btn-tonal:hover:not(:disabled) {
+      background: #8FD192;
+    }
+
+    .m3-btn-outlined {
+      background: transparent;
+      color: var(--primary);
+      border: 1.5px solid var(--primary);
+    }
+
+    .m3-btn-outlined:hover:not(:disabled) {
+      background: rgba(27, 94, 32, 0.06);
+    }
+
+    .sync-progress-bar {
+      width: 100%;
+      height: 5px;
+      background: var(--primary-container);
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+      margin-top: 16px;
+      display: none;
+    }
+
+    .sync-progress-bar.active {
+      display: block;
+    }
+
+    .sync-progress-bar::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 40%;
+      background: var(--primary);
+      animation: indeterminate 1.1s infinite ease-in-out;
+    }
+
+    /* ======================================================================
+       SCREEN 4: SOFTAP DIRECT SETUP
+       ====================================================================== */
+    .softap-banner {
+      background: var(--tertiary-container);
+      color: var(--on-tertiary-container);
+      margin: 12px;
+      padding: 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .softap-banner-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    .softap-small-btn {
+      background: rgba(93, 40, 0, 0.14);
+      color: var(--on-tertiary-container);
+      border: 1px solid rgba(93, 40, 0, 0.25);
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .softap-small-btn.active {
+      background: var(--tertiary);
+      color: #fff;
+      border-color: var(--tertiary);
+    }
+
+    .error-state-box {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+      text-align: center;
+    }
+
+    .error-state-title {
+      color: var(--status-error);
+      font-size: 19px;
+      font-weight: 700;
+    }
+
+    .error-state-desc {
+      color: var(--text-secondary);
+      font-size: 14px;
+      margin-top: 8px;
+      max-width: 360px;
+      line-height: 1.45;
+    }
+
+    /* ======================================================================
+       SCREEN 5: WEB PORTAL & MASTER / SLAVE CONTROLLER
+       ====================================================================== */
+    .portal-mode-tabs {
+      display: flex;
+      background: #E4ECE5;
+      padding: 6px;
+      gap: 6px;
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .portal-tab-btn {
+      flex: 1;
+      padding: 9px 12px;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      background: transparent;
+      color: var(--text-secondary);
+      transition: all 0.15s;
+    }
+
+    .portal-tab-btn.active {
+      background: var(--primary);
+      color: var(--on-primary);
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+    }
+
+    .portal-iframe-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 520px;
+      position: relative;
+    }
+
+    .portal-iframe {
+      width: 100%;
+      flex: 1;
+      border: none;
+      min-height: 520px;
+      background: #fff;
+    }
+
+    /* Role Filter Pills */
+    .role-filter-bar {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .role-chip {
+      background: var(--surface-variant);
+      color: var(--text-secondary);
+      border: 1px solid var(--divider);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .role-chip.active {
+      background: var(--primary);
+      color: var(--on-primary);
+      border-color: var(--primary);
+    }
+
+    /* Device Cards (Master & Slave) */
+    .motor-device-card {
+      background: var(--surface);
+      border: 1px solid var(--divider);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .motor-device-card.master-card {
+      border-left: 5px solid var(--secondary);
+    }
+
+    .motor-device-card.slave-card {
+      border-left: 5px solid var(--primary);
+    }
+
+    .motor-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .role-tag {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .role-tag.master {
+      background: #E0F2F1;
+      color: #00695C;
+      border: 1px solid #80CBC4;
+    }
+
+    .role-tag.slave {
+      background: #E8F5E9;
+      color: #1B5E20;
+      border: 1px solid #A5D6A7;
+    }
+
+    .motor-badge {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      white-space: nowrap;
+    }
+
+    .motor-badge.on {
+      background: #E8F5E9;
+      color: #1B5E20;
+      border: 1px solid #81C784;
+    }
+
+    .motor-badge.off {
+      background: #FFEBEE;
+      color: #C62828;
+      border: 1px solid #EF9A9A;
+    }
+
+    .motor-badge.master-status {
+      background: #E0F2F1;
+      color: #00695C;
+      border: 1px solid #80CBC4;
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 12px 0;
+    }
+
+    .telemetry-box {
+      background: var(--surface-variant);
+      padding: 9px 10px;
+      border-radius: 10px;
+      text-align: center;
+    }
+
+    .telemetry-label {
+      font-size: 10px;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .telemetry-val {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-top: 2px;
+      word-break: break-word;
+    }
+
+    .pic-frame-strip {
+      background: #102812;
+      color: #D7E8D8;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 11px;
+      font-family: monospace;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 8px;
+    }
+
+    .pic-pin-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 8px;
+    }
+
+    .pic-pin-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 5px;
+      background: var(--surface-variant);
+      color: var(--text-secondary);
+      border: 1px solid var(--divider);
+    }
+
+    .pic-pin-badge.active-low-on {
+      background: #E8F5E9;
+      color: #1B5E20;
+      border-color: #81C784;
+    }
+
+    .motor-controls-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn-motor-start {
+      flex: 1;
+      min-width: 115px;
+      background: #2E7D32;
+      color: #fff;
+      border: none;
+      padding: 11px;
+      border-radius: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .btn-motor-stop {
+      flex: 1;
+      min-width: 115px;
+      background: #C62828;
+      color: #fff;
+      border: none;
+      padding: 11px;
+      border-radius: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .btn-card-action {
+      background: var(--surface-variant);
+      color: var(--text-primary);
+      border: 1px solid var(--divider);
+      padding: 7px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-card-action:hover {
+      background: #DFE4DE;
+    }
+
+    .btn-card-action.danger {
+      color: var(--status-error);
+      border-color: #EF9A9A;
+      background: #FFF8F8;
+    }
+
+    .btn-card-action.danger:hover {
+      background: #FFEBEE;
+    }
+
+    .empty-devices-box {
+      background: var(--surface);
+      border: 2px dashed var(--divider);
+      border-radius: 16px;
+      padding: 28px 20px;
+      text-align: center;
+      margin-top: 8px;
+    }
+
+    /* Toast & AlertDialog Modals */
+    .toast-container {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(26, 28, 25, 0.92);
+      color: #fff;
+      padding: 11px 20px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 500;
+      z-index: 2000;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+      display: none;
+      max-width: 90vw;
+      text-align: center;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1500;
+      overflow-y: auto;
+    }
+
+    .modal-backdrop.active {
+      display: flex;
+    }
+
+    .alert-dialog {
+      background: var(--surface);
+      border-radius: 20px;
+      max-width: 520px;
+      width: 100%;
+      padding: 22px;
+      box-shadow: var(--shadow-elevated);
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+
+    .alert-dialog-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 10px;
+    }
+
+    .alert-dialog-msg {
+      font-size: 14px;
+      color: var(--text-secondary);
+      white-space: pre-line;
+      line-height: 1.5;
+      margin-bottom: 20px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+
+    .alert-dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .dialog-btn {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .dialog-btn.cancel {
+      background: var(--surface-variant);
+      color: var(--text-primary);
+    }
+
+    .role-selector-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .role-tab-option {
+      padding: 10px;
+      border-radius: 10px;
+      border: 2px solid var(--divider);
+      background: var(--surface);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      color: var(--text-secondary);
+    }
+
+    .role-tab-option.active.master-opt {
+      border-color: var(--secondary);
+      background: #E0F2F1;
+      color: var(--secondary);
+    }
+
+    .role-tab-option.active.slave-opt {
+      border-color: var(--primary);
+      background: #E8F5E9;
+      color: var(--primary);
+    }
+
+    .pinout-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      margin-top: 8px;
+    }
+
+    .pinout-table th, .pinout-table td {
+      border: 1px solid var(--divider);
+      padding: 6px 8px;
+      text-align: left;
+    }
+
+    .pinout-table th {
+      background: var(--surface-variant);
+      color: var(--primary);
+      font-weight: 700;
+    }
+
+    .vlog-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 12px 0;
+    }
+
+    .vlog-phase-card {
+      background: var(--surface);
+      border: 1px solid var(--divider);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+      box-shadow: var(--shadow-card);
+    }
+
+    .vlog-phase-card.r-phase { border-top: 4px solid #C62828; }
+    .vlog-phase-card.y-phase { border-top: 4px solid #F9A825; }
+    .vlog-phase-card.b-phase { border-top: 4px solid #1565C0; }
+
+    .vlog-table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--divider);
+      border-radius: 14px;
+      overflow-x: auto;
+      box-shadow: var(--shadow-card);
+    }
+
+    .vlog-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .vlog-table th, .vlog-table td {
+      padding: 9px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--divider);
+      white-space: nowrap;
+    }
+
+    .vlog-table th {
+      background: var(--surface-variant);
+      color: var(--primary);
+      font-weight: 700;
+      font-size: 11px;
+      text-transform: uppercase;
+    }
+
+    .vlog-table tr:last-child td {
+      border-bottom: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Web Service Bar -->
+  <header class="web-utility-bar">
+    <div class="web-utility-brand">
+      <span>KKSakthiFarms • Smart LoRaWAN Motor Web Service</span>
+      <span class="status-pill" id="topStoragePill"><span class="status-dot"></span> Online</span>
+    </div>
+    <div class="web-utility-actions">
+      <button class="util-btn secondary-btn" onclick="openDeviceModal('MASTER')">
+        + Add Master (ESP32)
+      </button>
+      <button class="util-btn apk-btn" onclick="openDeviceModal('SLAVE')">
+        + Add Slave (PIC18F25K22)
+      </button>
+      <button class="util-btn" onclick="openPinoutModal()">
+        PIC18 Pinout &amp; Protocol
+      </button>
+      <button class="util-btn" onclick="toggleLayoutWidth()" id="btnLayoutToggle">
+        Wide Desktop View
+      </button>
+      <a class="util-btn" href="/download/SmartLoraMotor.apk" download>
+        ⬇ Android APK
+      </a>
+    </div>
+  </header>
+
+  <!-- Main App Container -->
+  <main class="app-shell">
+
+    <!-- ====================================================================
+         1. SPLASH SCREEN
+         ==================================================================== -->
+    <section id="screen-splash" class="screen active">
+      <div class="splash-overlay"></div>
+
+      <div class="splash-content">
+        <h1 class="splash-welcome">Welcome to KKSakthiFarms !!!</h1>
+        <p class="splash-tagline">Agricultural &amp; Industrial Wireless Automation</p>
+      </div>
+
+      <div class="splash-progress-wrap">
+        <div class="linear-progress">
+          <div class="linear-progress-bar"></div>
+        </div>
+        <button class="util-btn" onclick="navigateTo('dashboard')" style="font-size:11px;opacity:0.85;">
+          Enter Dashboard →
+        </button>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         2. DASHBOARD SCREEN
+         ==================================================================== -->
+    <section id="screen-dashboard" class="screen">
+      <div class="app-bar">
+        <div class="toolbar-title">KKSakthiFarms Smart Motor Controller</div>
+      </div>
+
+      <div class="scroll-content">
+        <!-- Device & Customer ID Info Badge -->
+        <div class="info-badge-card" onclick="navigateTo('settings')" style="cursor:pointer;" title="Tap to configure Customer ID & IP">
+          <div class="info-badge-text">
+            <div class="info-badge-cid" id="tvCustomerStatus">Customer ID: Not Set</div>
+            <div class="info-badge-ip" id="tvIpStatus">Controller IP: 192.168.1.120</div>
+          </div>
+          <span style="font-size:12px;font-weight:700;background:rgba(0,33,5,0.1);padding:5px 10px;border-radius:8px;">
+            Edit
+          </span>
+        </div>
+
+        <div class="cards-grid">
+          <!-- Card 1: Smart Login -->
+          <button class="action-card" id="cardSmartLogin" onclick="handleSmartLogin()">
+            <div class="action-card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="#00695C">
+                <path d="M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12V5l-9,-4zm-2,16l-4,-4 1.41,-1.41L10,14.17l6.59,-6.59L18,9l-8,8z"/>
+              </svg>
+            </div>
+            <div class="action-card-body">
+              <div class="action-card-title">Smart Login</div>
+              <div class="action-card-desc">Direct ESP32 Master &amp; PIC18F25K22 Slave dashboard access</div>
+            </div>
+            <span class="action-card-chevron">❯</span>
+          </button>
+
+          <!-- Card 2: Login -->
+          <button class="action-card" id="cardLogin" onclick="handleCloudLogin()">
+            <div class="action-card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="#1B5E20">
+                <path d="M11,7L9.6,8.4l2.6,2.6H2v2h10.2l-2.6,2.6L11,17l5,-5L11,7zM20,19h-8v2h8c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2h-8v2h8V19z"/>
+              </svg>
+            </div>
+            <div class="action-card-body">
+              <div class="action-card-title">Portal Login</div>
+              <div class="action-card-desc">Sign in with Customer ID &amp; view device table</div>
+            </div>
+            <span class="action-card-chevron">❯</span>
+          </button>
+
+          <!-- Card 3: Settings & IP Config -->
+          <button class="action-card" id="cardSettings" onclick="navigateTo('settings')">
+            <div class="action-card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="#1B5E20">
+                <path d="M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87c-0.12,0.21 -0.08,0.47 0.12,0.61l2.03,1.58c-0.05,0.3 -0.09,0.63 -0.09,0.94s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z"/>
+              </svg>
+            </div>
+            <div class="action-card-body">
+              <div class="action-card-title">Settings &amp; IP Config</div>
+              <div class="action-card-desc">Configure Customer ID and ESP32 Master Local LAN IP</div>
+            </div>
+            <span class="action-card-chevron">❯</span>
+          </button>
+
+          <!-- Card 4: SoftAP Direct Setup -->
+          <button class="action-card" id="cardSoftAp" onclick="navigateTo('softap')">
+            <div class="action-card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="#E65100">
+                <path d="M12,4C7.31,4 3.07,5.9 0,8.98L12,21 24,8.98C20.93,5.9 16.69,4 12,4zm0,3.31c3.55,0 6.84,1.34 9.38,3.58L12,19.34 2.62,10.89C5.16,8.65 8.45,7.31 12,7.31z"/>
+              </svg>
+            </div>
+            <div class="action-card-body">
+              <div class="action-card-title">SoftAP Direct Setup</div>
+              <div class="action-card-desc">Configure hardware over controller hotspot (192.168.4.1)</div>
+            </div>
+            <span class="action-card-chevron">❯</span>
+          </button>
+
+          <!-- Card 5: Motor ON/OFF Logs (MongoDB) -->
+          <button class="action-card" id="cardVoltageLogs" onclick="openVoltageLogsScreen()">
+            <div class="action-card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="#1565C0">
+                <path d="M13,2L3,14h7v8l11,-12h-7z"/>
+              </svg>
+            </div>
+            <div class="action-card-body">
+              <div class="action-card-title">Motor ON/OFF Logs</div>
+              <div class="action-card-desc">View what time devices turned ON/OFF and why (Reason &amp; Fault logs)</div>
+            </div>
+            <span class="action-card-chevron">❯</span>
+          </button>
+
+          <!-- Card 6: PIC18F25K22 28-Pin PCB Pinout & Wiring Guide -->
+          <button class="action-card" onclick="openPinoutModal()">
+            <div class="action-card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="#00695C">
+                <path d="M9,4v1.38c-0.83,-0.33 -1.72,-0.5 -2.61,-0.5c-1.79,0 -3.58,0.68 -4.95,2.05l3.33,3.33h1.11v1.11c0.86,0.86 1.98,1.31 3.11,1.36V15H6v3c0,1.1 0.9,2 2,2h10c1.66,0 3,-1.34 3,-3V4H9z"/>
+              </svg>
+            </div>
+            <div class="action-card-body">
+              <div class="action-card-title">PIC18F25K22 Board Pinout</div>
+              <div class="action-card-desc">28-Pin Socket (Notch Down), Screw Terminals &amp; 9600-Baud LoRa Protocol</div>
+            </div>
+            <span class="action-card-chevron">❯</span>
+          </button>
+        </div>
+
+        <!-- Master & Slave Devices Section on Dashboard -->
+        <div style="margin-top:22px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+            <span class="section-label" style="margin:0;">Registered Master &amp; Slave Devices</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button class="btn-card-action" onclick="openDeviceModal('MASTER')" style="color:var(--secondary);border-color:var(--secondary-container);">
+                + Master (ESP32)
+              </button>
+              <button class="btn-card-action" onclick="openDeviceModal('SLAVE')" style="color:var(--primary);border-color:var(--primary-container);">
+                + Slave (PIC18F25K22)
+              </button>
+              <button onclick="openLiveControlsDirectly()" style="background:none;border:none;color:var(--primary);font-size:13px;font-weight:700;cursor:pointer;margin-left:4px;">
+                Control Center →
+              </button>
+            </div>
+          </div>
+          <div id="dashboardQuickMotors"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         3. SETTINGS SCREEN
+         ==================================================================== -->
+    <section id="screen-settings" class="screen">
+      <div class="app-bar">
+        <button class="toolbar-nav-btn" onclick="navigateTo('dashboard')" aria-label="Back">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="#FFFFFF">
+            <path d="M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z"/>
+          </svg>
+        </button>
+        <div class="toolbar-title">Controller Settings</div>
+      </div>
+
+      <div class="scroll-content" style="padding:20px;">
+        <div class="section-label">Customer Account</div>
+        <div class="outlined-field">
+          <label for="etCustomerId">Customer ID (CID)</label>
+          <input
+            type="text"
+            id="etCustomerId"
+            placeholder="Enter your assigned Customer ID"
+            style="text-transform:uppercase;"
+          />
+        </div>
+        <div class="field-helper">Used for Smart Login and linking Master &amp; Slave devices</div>
+
+        <div class="divider-line"></div>
+
+        <div class="section-label">Hardware Network Configuration</div>
+        <div class="outlined-field">
+          <label for="etControllerIp">ESP32 Master Local IP</label>
+          <input
+            type="text"
+            id="etControllerIp"
+            placeholder="Enter Master LAN IP address"
+          />
+        </div>
+        <div class="field-helper">Default: 192.168.1.120 (Controller local LAN IP)</div>
+
+        <div class="outlined-field" style="margin-top:14px;">
+          <label for="etSoftApIp">Controller SoftAP Hotspot IP</label>
+          <input
+            type="text"
+            id="etSoftApIp"
+            placeholder="Enter SoftAP IP address"
+          />
+        </div>
+        <div class="field-helper">Default: 192.168.4.1 (Used during direct Wi-Fi AP setup)</div>
+
+        <div style="margin-top:24px;display:flex;flex-direction:column;gap:12px;">
+          <button class="m3-btn m3-btn-filled" id="btnSave" onclick="handleSaveSettings(true)">
+            Save Settings
+          </button>
+
+          <button class="m3-btn m3-btn-tonal" id="btnSaveSync" onclick="handleSaveAndSync()">
+            Save &amp; Sync Controller (/*x)
+          </button>
+
+          <button class="m3-btn m3-btn-outlined" id="btnOpenSoftAp" onclick="navigateTo('softap')">
+            Open SoftAP Configuration (192.168.4.1)
+          </button>
+        </div>
+
+        <div class="sync-progress-bar" id="syncProgress"></div>
+
+        <!-- Sync Command Preview & Log -->
+        <div style="margin-top:24px;background:var(--surface);border:1px solid var(--divider);border-radius:12px;padding:14px;">
+          <div style="font-size:13px;font-weight:700;color:var(--primary);margin-bottom:6px;">
+            Controller Sync Endpoint
+          </div>
+          <code id="syncUrlPreview" style="display:block;background:var(--surface-variant);padding:8px 10px;border-radius:6px;font-size:13px;color:var(--on-primary-container);word-break:break-all;">
+            /*x/
+          </code>
+          <div id="syncHistoryList" style="margin-top:12px;font-size:12px;color:var(--text-secondary);"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         4. SOFTAP DIRECT SETUP SCREEN
+         ==================================================================== -->
+    <section id="screen-softap" class="screen">
+      <div class="app-bar">
+        <button class="toolbar-nav-btn" onclick="navigateTo('dashboard')" aria-label="Back">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="#FFFFFF">
+            <path d="M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z"/>
+          </svg>
+        </button>
+        <div class="toolbar-title">Hardware SoftAP Setup</div>
+        <div class="toolbar-actions">
+          <button class="toolbar-nav-btn" onclick="reloadSoftAp()" title="Reload SoftAP">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF">
+              <path d="M17.65,6.35C16.2,4.9 14.21,4 12,4c-4.42,0 -7.99,3.58 -7.99,8s3.57,8 7.99,8c3.73,0 6.84,-2.55 7.73,-6h-2.08c-0.82,2.33 -3.04,4 -5.65,4 -3.31,0 -6,-2.69 -6,-6s2.69,-6 6,-6c1.66,0 3.14,0.69 4.22,1.78L13,11h7V4l-2.35,2.35z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="softap-banner">
+        <div>
+          1. Connect phone Wi-Fi to your ESP32 Master controller hotspot.<br/>
+          2. Configure parameters below (default: <strong id="lblSoftApIp">192.168.4.1</strong>).<br/>
+          3. Save and restart controller.
+        </div>
+        <div class="softap-banner-actions">
+          <button class="softap-small-btn" onclick="openPhoneWifiSettings()">
+            Open Phone Wi-Fi Settings
+          </button>
+          <button class="softap-small-btn active" id="btnSoftApModeConfig" onclick="switchSoftApTab('configurator')">
+            SoftAP Parameter Setup UI
+          </button>
+          <button class="softap-small-btn" id="btnSoftApModeDirect" onclick="switchSoftApTab('direct')">
+            Direct 192.168.4.1 View
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab A: Hardware SoftAP Parameter Configurator -->
+      <div id="softApConfiguratorView" class="scroll-content" style="padding-top:4px;">
+        <div style="background:var(--surface);border:1px solid var(--divider);border-radius:16px;padding:16px;box-shadow:var(--shadow-card);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <div>
+              <div style="font-size:16px;font-weight:700;color:var(--primary);">ESP32 Master Controller AP</div>
+              <div style="font-size:12px;color:var(--text-secondary);">Hotspot Gateway: <code id="softApGatewayBadge">192.168.4.1</code></div>
+            </div>
+            <span class="motor-badge on">AP CONFIG</span>
+          </div>
+
+          <div class="outlined-field">
+            <label>Router / Farm Wi-Fi SSID (2.4 GHz)</label>
+            <input type="text" id="sapStationSsid" placeholder="Enter Wi-Fi SSID" />
+          </div>
+
+          <div class="outlined-field">
+            <label>Router Wi-Fi Password</label>
+            <input type="password" id="sapStationPass" placeholder="Enter Wi-Fi Password" />
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div class="outlined-field">
+              <label>Customer ID (*xCID)</label>
+              <input type="text" id="sapCustomerId" placeholder="Customer ID" style="text-transform:uppercase;" />
+            </div>
+            <div class="outlined-field">
+              <label>Controller LAN IP</label>
+              <input type="text" id="sapControllerIp" placeholder="192.168.1.120" />
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div class="outlined-field">
+              <label>LoRa Frequency Band</label>
+              <select id="sapLoraBand">
+                <option value="433 MHz (Ebyte E32-433T20D)">433 MHz (Ebyte E32-433T20D)</option>
+                <option value="433 MHz (Ch 0x17 Transparent UART)">433 MHz (Ch 0x17 Transparent UART)</option>
+              </select>
+            </div>
+            <div class="outlined-field">
+              <label>LoRa DevEUI</label>
+              <input type="text" id="sapDevEui" placeholder="Enter 16-hex DevEUI" style="text-transform:uppercase;" />
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div class="outlined-field">
+              <label>Dry-Run Cutoff (Amps)</label>
+              <input type="number" step="0.1" id="sapDryRun" />
+            </div>
+            <div class="outlined-field">
+              <label>Overload Cutoff (Amps)</label>
+              <input type="number" step="0.1" id="sapOverload" />
+            </div>
+          </div>
+
+          <button class="m3-btn m3-btn-filled" style="margin-top:18px;" onclick="saveSoftApConfig()">
+            Save SoftAP Parameters
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab B: Direct 192.168.4.1 View -->
+      <div id="softApDirectView" style="display:none;flex:1;flex-direction:column;">
+        <div class="error-state-box" id="softApOfflineBox">
+          <div class="error-state-title">Controller Hotspot Connection</div>
+          <div class="error-state-desc">
+            Connect your device Wi-Fi to the ESP32 Master AP hotspot (<span id="errSoftApIp">192.168.4.1</span>) to access direct hardware configuration.
+          </div>
+          <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap;justify-content:center;">
+            <button class="m3-btn m3-btn-filled" style="width:auto;" onclick="probeDirectSoftAp()">
+              Open Parameter Setup
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         5. WEB PORTAL & MASTER / SLAVE CONTROL CENTER
+         ==================================================================== -->
+    <section id="screen-portal" class="screen">
+      <div class="app-bar">
+        <button class="toolbar-nav-btn" onclick="navigateTo('dashboard')" aria-label="Back">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="#FFFFFF">
+            <path d="M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z"/>
+          </svg>
+        </button>
+        <div class="toolbar-title" id="portalToolbarTitle">Master &amp; Slave Control Center</div>
+        <div class="toolbar-actions">
+          <button class="toolbar-nav-btn" onclick="openPinoutModal()" title="PIC18F25K22 28-Pin Pinout">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="#FFFFFF">
+              <path d="M11,17h2v-6h-2v6zm1,-15C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zm0,18c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM11,9h2V7h-2v2z"/>
+            </svg>
+          </button>
+          <button class="toolbar-nav-btn" onclick="refreshPortalView()" title="Refresh">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF">
+              <path d="M17.65,6.35C16.2,4.9 14.21,4 12,4c-4.42,0 -7.99,3.58 -7.99,8s3.57,8 7.99,8c3.73,0 6.84,-2.55 7.73,-6h-2.08c-0.82,2.33 -3.04,4 -5.65,4 -3.31,0 -6,-2.69 -6,-6s2.69,-6 6,-6c1.66,0 3.14,0.69 4.22,1.78L13,11h7V4l-2.35,2.35z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="portal-mode-tabs">
+        <button class="portal-tab-btn" id="tabBtnCloudIframe" onclick="switchPortalTab('iframe')">
+          Device Registry Table
+        </button>
+        <button class="portal-tab-btn active" id="tabBtnLiveControls" onclick="switchPortalTab('controls')">
+          Master &amp; Slave Controls
+        </button>
+      </div>
+
+      <!-- Subview 1: Self-Hosted Portal Table -->
+      <div id="portalIframeView" class="portal-iframe-container" style="display:none;">
+        <iframe id="portalIframe" class="portal-iframe" src="about:blank" title="Motor Portal"></iframe>
+      </div>
+
+      <!-- Subview 2: Master & Slave Control Center -->
+      <div id="portalControlsView" class="scroll-content" style="display:block;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+          <div>
+            <div style="font-size:15px;font-weight:700;color:var(--primary);">
+              Customer ID: <span id="controlsCidLabel">ALL</span>
+            </div>
+            <div style="font-size:12px;color:var(--text-secondary);">
+              ESP32 Master Bridge &amp; 28-Pin PIC18F25K22 Starter Slaves (UART1 9600 Bd)
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="util-btn secondary-btn" onclick="openDeviceModal('MASTER')" style="font-size:12px;padding:7px 12px;">
+              + Add Master
+            </button>
+            <button class="util-btn apk-btn" onclick="openDeviceModal('SLAVE')" style="font-size:12px;padding:7px 12px;">
+              + Add Slave
+            </button>
+          </div>
+        </div>
+
+        <!-- Role Filter Chips -->
+        <div class="role-filter-bar">
+          <button class="role-chip active" id="chipFilterAll" onclick="setRoleFilter('ALL')">
+            All Devices (<span id="countAll">0</span>)
+          </button>
+          <button class="role-chip" id="chipFilterMaster" onclick="setRoleFilter('MASTER')">
+            ESP32 Masters (<span id="countMasters">0</span>)
+          </button>
+          <button class="role-chip" id="chipFilterSlave" onclick="setRoleFilter('SLAVE')">
+            PIC18F25K22 Slaves (<span id="countSlaves">0</span>)
+          </button>
+        </div>
+
+        <div id="motorDevicesList"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         7. MOTOR ON/OFF LOGS SCREEN (MongoDB Time & Reason History)
+         ==================================================================== -->
+    <section id="screen-voltage-logs" class="screen">
+      <div class="app-bar">
+        <button class="toolbar-nav-btn" onclick="navigateTo('dashboard')" aria-label="Back">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="#FFFFFF">
+            <path d="M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z"/>
+          </svg>
+        </button>
+        <div class="toolbar-title">Motor ON/OFF Logs</div>
+        <div class="toolbar-actions">
+          <button class="toolbar-nav-btn" onclick="fetchVoltageLogs()" title="Refresh ON/OFF Logs">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF">
+              <path d="M17.65,6.35C16.2,4.9 14.21,4 12,4c-4.42,0 -7.99,3.58 -7.99,8s3.57,8 7.99,8c3.73,0 6.84,-2.55 7.73,-6h-2.08c-0.82,2.33 -3.04,4 -5.65,4 -3.31,0 -6,-2.69 -6,-6s2.69,-6 6,-6c1.66,0 3.14,0.69 4.22,1.78L13,11h7V4l-2.35,2.35z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="scroll-content">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <div>
+            <div style="font-size:15px;font-weight:700;color:var(--primary);">Device ON / OFF Time &amp; Reason History</div>
+            <div id="vlogStorageBadge" style="font-size:12px;color:var(--text-secondary);">Checking storage...</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn-card-action" onclick="exportVoltageLogsCsv()">⬇ Export CSV</button>
+            <button class="btn-card-action danger" onclick="clearVoltageLogsConfirm()">Clear Logs</button>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:8px;margin-bottom:10px;">
+          <div class="outlined-field" style="margin:0;">
+            <label for="vlogDeviceFilter">Device</label>
+            <select id="vlogDeviceFilter" onchange="fetchVoltageLogs()">
+              <option value="">All Slave Devices</option>
+            </select>
+          </div>
+          <div class="outlined-field" style="margin:0;">
+            <label for="vlogEventFilter">Event</label>
+            <select id="vlogEventFilter" onchange="fetchVoltageLogs()">
+              <option value="" selected>All (ON &amp; OFF)</option>
+              <option value="ON">ON Only</option>
+              <option value="OFF">OFF Only</option>
+              <option value="FAULT">Fault Trips Only</option>
+            </select>
+          </div>
+          <div class="outlined-field" style="margin:0;">
+            <label for="vlogHoursFilter">Window</label>
+            <select id="vlogHoursFilter" onchange="fetchVoltageLogs()">
+              <option value="24">Last 24 Hrs</option>
+              <option value="168" selected>Last 7 Days</option>
+              <option value="720">Last 30 Days</option>
+              <option value="0">All Time</option>
+            </select>
+          </div>
+          <div class="outlined-field" style="margin:0;">
+            <label for="vlogLimitFilter">Rows</label>
+            <select id="vlogLimitFilter" onchange="fetchVoltageLogs()">
+              <option value="50">50</option>
+              <option value="100" selected>100</option>
+              <option value="250">250</option>
+              <option value="500">500</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="vlog-summary-grid" id="vlogSummaryGrid">
+          <div class="vlog-phase-card" style="border-top:4px solid #2E7D32;">
+            <div class="telemetry-label">Total ON Events</div>
+            <div class="telemetry-val" id="vlogOnCount">0</div>
+            <div style="font-size:10px;color:var(--text-secondary);" id="vlogLatestOn">Last ON: -</div>
+          </div>
+          <div class="vlog-phase-card r-phase">
+            <div class="telemetry-label">Total OFF Events</div>
+            <div class="telemetry-val" id="vlogOffCount">0</div>
+            <div style="font-size:10px;color:var(--text-secondary);" id="vlogLatestOff">Last OFF: -</div>
+          </div>
+          <div class="vlog-phase-card y-phase">
+            <div class="telemetry-label">Fault Trip Stops</div>
+            <div class="telemetry-val" id="vlogFaultCount">0</div>
+            <div style="font-size:10px;color:var(--text-secondary);" id="vlogLatestReason">Dry-Run / Phase / Overload</div>
+          </div>
+        </div>
+
+        <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;" id="vlogCountLabel">
+          Loading ON/OFF logs...
+        </div>
+
+        <div class="vlog-table-wrap">
+          <table class="vlog-table">
+            <thead>
+              <tr>
+                <th>Time (ON / OFF)</th>
+                <th>Device</th>
+                <th>State</th>
+                <th>Why ON / OFF (Reason)</th>
+                <th>Mode</th>
+                <th>Fault Status</th>
+                <th>Source</th>
+              </tr>
+            </thead>
+            <tbody id="vlogTableBody">
+              <tr><td colspan="7" style="text-align:center;padding:20px;color:var(--text-secondary);">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toastBox" class="toast-container"></div>
+
+  <!-- AlertDialog Modal -->
+  <div id="dialogBackdrop" class="modal-backdrop">
+    <div class="alert-dialog">
+      <div class="alert-dialog-title" id="dialogTitle">Notice</div>
+      <div class="alert-dialog-msg" id="dialogMessage"></div>
+      <div class="alert-dialog-actions">
+        <button class="dialog-btn" id="dialogOkBtn" onclick="closeAlertDialog()">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Master & Slave Device Modal -->
+  <div id="deviceModalBackdrop" class="modal-backdrop">
+    <div class="alert-dialog">
+      <div class="alert-dialog-title" id="deviceModalTitle">Add Device</div>
+
+      <!-- Role Selector (Shown when creating a new device) -->
+      <div class="role-selector-tabs" id="deviceRoleSelectorWrap">
+        <button type="button" class="role-tab-option master-opt" id="btnRoleMaster" onclick="selectModalRole('MASTER')">
+          ESP32 Master Controller
+        </button>
+        <button type="button" class="role-tab-option slave-opt active" id="btnRoleSlave" onclick="selectModalRole('SLAVE')">
+          PIC18F25K22 Motor Slave
+        </button>
+      </div>
+
+      <form id="deviceForm" onsubmit="submitDeviceForm(event)">
+        <input type="hidden" id="dmEditMode" value="create" />
+        <input type="hidden" id="dmRole" value="SLAVE" />
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="outlined-field">
+            <label for="dmDeviceId">Device ID *</label>
+            <input type="text" id="dmDeviceId" required placeholder="Device ID" style="text-transform:uppercase;" />
+          </div>
+          <div class="outlined-field">
+            <label for="dmCustomerId">Customer ID</label>
+            <input type="text" id="dmCustomerId" placeholder="Customer ID" style="text-transform:uppercase;" />
+          </div>
+        </div>
+
+        <div class="outlined-field">
+          <label for="dmName" id="lblDmName">Device / Motor Name *</label>
+          <input type="text" id="dmName" required placeholder="Enter descriptive name" />
+        </div>
+
+        <!-- MASTER-SPECIFIC FIELDS -->
+        <div id="masterFieldsGroup" style="display:none;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div class="outlined-field">
+              <label for="dmControllerIp">Master LAN IP Address</label>
+              <input type="text" id="dmControllerIp" placeholder="192.168.1.120" />
+            </div>
+            <div class="outlined-field">
+              <label for="dmLoraBand">LoRa Frequency Band</label>
+              <select id="dmLoraBand">
+                <option value="433 MHz (Ebyte E32-433T20D)">433 MHz (Ebyte E32-433T20D)</option>
+                <option value="433 MHz (Ch 0x17 Transparent UART)">433 MHz (Ch 0x17 Transparent UART)</option>
+              </select>
+            </div>
+          </div>
+          <div class="outlined-field">
+            <label for="dmDevEui">Hardware DevEUI / Master Address</label>
+            <input type="text" id="dmDevEui" placeholder="Optional Hardware DevEUI" style="text-transform:uppercase;" />
+          </div>
+        </div>
+
+        <!-- SLAVE-SPECIFIC FIELDS (Matches PIC18F25K22 Board Config) -->
+        <div id="slaveFieldsGroup">
+          <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;">
+            <div class="outlined-field">
+              <label for="dmMasterId">Linked ESP32 Master</label>
+              <select id="dmMasterId">
+                <option value="">-- Standalone / Unlinked --</option>
+              </select>
+            </div>
+            <div class="outlined-field">
+              <label for="dmSlaveAddress">Node Addr</label>
+              <input type="number" min="1" max="255" id="dmSlaveAddress" value="1" />
+            </div>
+            <div class="outlined-field">
+              <label for="dmDeviceIdChar">Frame ID</label>
+              <input type="text" maxlength="1" id="dmDeviceIdChar" value="C" style="text-transform:uppercase;text-align:center;" />
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div class="outlined-field">
+              <label for="dmHp">Motor Rating (HP / Phase)</label>
+              <input type="text" id="dmHp" placeholder="Motor HP &amp; Phase" value="5.0 HP 3-Phase" />
+            </div>
+            <div class="outlined-field">
+              <label for="dmMode">Operating Mode (Byte[7])</label>
+              <select id="dmMode">
+                <option value="AUTO">1 — Auto / Remote</option>
+                <option value="MANUAL">0 — Manual</option>
+                <option value="TIMER">2 — Timer Schedule</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+            <div class="outlined-field">
+              <label for="dmDryRun">Dry-Run (A) [C#]</label>
+              <input type="number" step="0.1" id="dmDryRun" value="3.5" />
+            </div>
+            <div class="outlined-field">
+              <label for="dmOverload">Overload (A)</label>
+              <input type="number" step="0.1" id="dmOverload" value="18.0" />
+            </div>
+            <div class="outlined-field">
+              <label for="dmTripDelay">Trip Delay (s)</label>
+              <input type="number" min="2" max="99" id="dmTripDelay" value="10" />
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+            <div class="outlined-field">
+              <label for="dmTimerType">Timer Type [C&amp;]</label>
+              <select id="dmTimerType">
+                <option value="ON_TIMER">1 — ON Timer</option>
+                <option value="CYCLIC">2 — Cyclic Timer</option>
+              </select>
+            </div>
+            <div class="outlined-field">
+              <label for="dmStartTime">ON Time (HH:MM)</label>
+              <input type="time" id="dmStartTime" value="06:00" />
+            </div>
+            <div class="outlined-field">
+              <label for="dmStopTime">OFF Time (HH:MM)</label>
+              <input type="time" id="dmStopTime" value="09:00" />
+            </div>
+          </div>
+
+          <div style="margin-top:10px;display:flex;align-items:center;gap:8px;">
+            <input type="checkbox" id="dmScheduleEnabled" style="width:16px;height:16px;accent-color:var(--primary);" />
+            <label for="dmScheduleEnabled" style="font-size:13px;font-weight:600;color:var(--text-primary);cursor:pointer;">
+              Enable PIC18F25K22 Schedule ("C&amp;" Command)
+            </label>
+          </div>
+        </div>
+
+        <div class="alert-dialog-actions">
+          <button type="button" class="dialog-btn cancel" onclick="closeDeviceModal()">Cancel</button>
+          <button type="submit" class="dialog-btn" id="dmSubmitBtn">Save Device</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 3-Phase Voltage Calibration Modal ("M" + RRRYYYBBB) -->
+  <div id="calModalBackdrop" class="modal-backdrop">
+    <div class="alert-dialog">
+      <div class="alert-dialog-title">PIC18F25K22 3-Phase Voltage Calibration ("M")</div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:10px;">
+        Sends <code>M[RRR][YYY][BBB]</code> over UART1 (Pin 18 RC7/RX1) to calibrate ADC channels <code>AN0 (Pin 2)</code>, <code>AN1 (Pin 3)</code>, and <code>AN2 (Pin 4)</code> in PIC EEPROM.
+      </p>
+      <form onsubmit="submitCalibrationForm(event)">
+        <input type="hidden" id="calDeviceId" value="" />
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+          <div class="outlined-field">
+            <label for="calVR">R-Phase (Pin 2 AN0)</label>
+            <input type="number" min="100" max="600" id="calVR" value="415" required />
+          </div>
+          <div class="outlined-field">
+            <label for="calVY">Y-Phase (Pin 3 AN1)</label>
+            <input type="number" min="100" max="600" id="calVY" value="415" required />
+          </div>
+          <div class="outlined-field">
+            <label for="calVB">B-Phase (Pin 4 AN2)</label>
+            <input type="number" min="100" max="600" id="calVB" value="415" required />
+          </div>
+        </div>
+        <div class="alert-dialog-actions">
+          <button type="button" class="dialog-btn cancel" onclick="closeCalModal()">Cancel</button>
+          <button type="submit" class="dialog-btn">Send "M" Calibration</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 28-Pin PIC18F25K22 PCB Pinout & Protocol Modal -->
+  <div id="pinoutModalBackdrop" class="modal-backdrop">
+    <div class="alert-dialog" style="max-width:680px;">
+      <div class="alert-dialog-title">PIC18F25K22 28-Pin PCB Pinout &amp; LoRa Protocol</div>
+      <div style="font-size:12px;color:var(--text-secondary);line-height:1.45;">
+        <strong>MCU:</strong> Microchip <code>PIC18F25K22</code> (28-Pin SPDIP, Socket Notch Facing <strong>DOWN</strong> on PCB)<br/>
+        <strong>Clock:</strong> <code>20 MHz</code> Crystal on Pins 9 &amp; 10 (<code>FOSC = HSMP, PLLCFG = OFF</code>)<br/>
+        <strong>LoRa Module:</strong> <code>Ebyte E32-433T20D (433 MHz)</code> — <code>M0=GND, M1=GND</code> (Mode 0 Transparent UART)<br/>
+        <strong>LoRa UART1:</strong> <code>9600 Baud</code> — Pin 17 (<code>RC6/TX1</code> -> E32 RXD), Pin 18 (<code>RC7/RX1</code> <- E32 TXD), Pin 21 (<code>RB0</code> Active-LOW TX Enable)
+      </div>
+
+      <pre style="background:#102812;color:#A5D6A7;padding:10px;border-radius:10px;font-size:10.5px;overflow-x:auto;margin:10px 0;line-height:1.35;">                     TOP EDGE OF PCB
+                        +------------------+
+                RC4  15 | o              o | 14  RC3
+                RC5  16 | o              o | 13  RC2 / AN14  [CT1 Main Current]
+    [LoRa RX]   TX1  17 | o              o | 12  RC1
+    [LoRa TX]   RX1  18 | o              o | 11  RC0
+        [GND]   VSS  19 | o              o | 10  RA6 / OSC2  [20MHz Crystal Y1]
+       [+5V]    VDD  20 | o              o | 9   RA7 / OSC1  [20MHz Crystal Y1]
+  [LoRa Ctrl]   RB0  21 | o              o | 8   VSS         [GND]
+  [Motor LED]   RB1  22 | o              o | 7   RA5 / AN4   [CT2 / STR Sense]
+ [OFFSW Btn]    RB2  23 | o              o | 6   RA4
+  [ONSW Btn]    RB3  24 | o              o | 5   RA3 / AN3   [CT3 Aux Sense]
+[START Relay]   RB4  25 | o              o | 4   RA2 / AN2   [B-Phase Voltage]
+ [STOP Relay]   RB5  26 | o              o | 3   RA1 / AN1   [Y-Phase Voltage]
+  [ICSP PGC]    RB6  27 | o              o | 2   RA0 / AN0   [R-Phase Voltage]
+  [ICSP PGD]    RB7  28 | o              o | 1   RE3 / MCLR  [Reset Pull-up]
+                        +-------/""\-------+
+                         NOTCH FACING DOWN</pre>
+
+      <div style="font-size:12px;font-weight:700;color:var(--primary);margin-top:8px;">Screw Terminal Pads (1 to 18):</div>
+      <table class="pinout-table">
+        <thead>
+          <tr><th>Pad(s)</th><th>Silkscreen</th><th>PIC18F25K22 Pin &amp; Function</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>1</td><td><strong>R</strong></td><td>Pin 2 (<code>RA0 / AN0</code>) — R-Phase 415V AC Voltage Sense</td></tr>
+          <tr><td>2</td><td><strong>Y</strong></td><td>Pin 3 (<code>RA1 / AN1</code>) — Y-Phase 415V AC Voltage Sense</td></tr>
+          <tr><td>3</td><td><strong>B</strong></td><td>Pin 4 (<code>RA2 / AN2</code>) — B-Phase 415V AC Voltage Sense</td></tr>
+          <tr><td>4, 5</td><td><strong>CT</strong></td><td>Pin 13 (<code>RC2 / AN14</code>) — External CT1 Coil Motor Current</td></tr>
+          <tr><td>6, 7</td><td><strong>STR</strong></td><td>Pin 7 (<code>RA5 / AN4</code>) — Starter Contactor Aux Feedback / CT2</td></tr>
+          <tr><td>8, 9</td><td><strong>ON</strong></td><td>Pin 25 (<code>RB4</code> Active LOW <code>0</code>=ON) — Top NICE Relay (NO + COM)</td></tr>
+          <tr><td>10, 11, 12</td><td><strong>OFF</strong></td><td>Pin 26 (<code>RB5</code> Active LOW <code>0</code>=ON) — Bottom NICE Relay (NO/COM/NC)</td></tr>
+          <tr><td>22 / 23 / 24</td><td><strong>LED / SW</strong></td><td>Pin 22 (<code>RB1</code> LED), Pin 23 (<code>RB2 OFFSW</code>), Pin 24 (<code>RB3 ONSW</code>) — All Active LOW</td></tr>
+        </tbody>
+      </table>
+
+      <div style="font-size:12px;font-weight:700;color:var(--primary);margin-top:10px;">UART1 (9600 Baud) LoRa Serial Commands:</div>
+      <div style="font-size:11px;color:var(--text-secondary);margin-top:4px;line-height:1.5;">
+        • <code>C#[State:1/0][DryRun:XX.X][Delay:SS][Mode:0/1/2]</code> — Remote ON/OFF &amp; Dry-Run Config<br/>
+        • <code>C&amp;[TimerMode:0/1/2][ON_HHMM][OFF_HHMM]00</code> — Timer / Cyclic Schedule Config<br/>
+        • <code>M[VR:3][VY:3][VB:3]</code> — 3-Phase Voltage Calibration (Replies <code>****</code>)<br/>
+        • <code>c</code> — Poll Immediate 31-Byte Telemetry Packet: <code>$C[State][Fault][Amps1][VR][VY][VB][Amps2][Amps3][HH:MM][Mode]</code>
+      </div>
+
+      <div class="alert-dialog-actions">
+        <button type="button" class="dialog-btn" onclick="closePinoutModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ========================================================================
+    // Application State
+    // ========================================================================
+    const PREFS_KEYS = {
+      CUSTOMER_ID: 'smart_lora_customer_id',
+      CONTROLLER_IP: 'smart_lora_controller_ip',
+      SOFTAP_IP: 'smart_lora_softap_ip'
+    };
+
+    const DEFAULTS = {
+      CUSTOMER_IP: '192.168.1.120',
+      SOFTAP_IP: '192.168.4.1'
+    };
+
+    const state = {
+      customerId: localStorage.getItem(PREFS_KEYS.CUSTOMER_ID) || '',
+      controllerIp: localStorage.getItem(PREFS_KEYS.CONTROLLER_IP) || DEFAULTS.CUSTOMER_IP,
+      softApIp: localStorage.getItem(PREFS_KEYS.SOFTAP_IP) || DEFAULTS.SOFTAP_IP,
+      devices: [],
+      roleFilter: 'ALL',
+      syncHistory: [],
+      currentPortalProxiedUrl: '/cloud-portal/newcustomerlogin.php',
+      splashTimer: null
+    };
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // ========================================================================
+    // Initialization & Splash Timer
+    // ========================================================================
+    window.addEventListener('DOMContentLoaded', async () => {
+      updateDashboardHeader();
+      updateSyncPreview();
+
+      state.splashTimer = setTimeout(() => {
+        if (document.getElementById('screen-splash').classList.contains('active')) {
+          navigateTo('dashboard');
+        }
+      }, 1800);
+
+      await fetchBackendState();
+      await fetchHealthStatus();
+      await fetchMotorDevices();
+
+      // Poll live telemetry from Render backend every 3 seconds
+      setInterval(() => {
+        const dashActive = document.getElementById('screen-dashboard')?.classList.contains('active');
+        const portalActive = document.getElementById('screen-portal')?.classList.contains('active');
+        const vlogActive = document.getElementById('screen-voltage-logs')?.classList.contains('active');
+        if (dashActive || portalActive) {
+          fetchMotorDevices();
+        }
+        if (vlogActive) {
+          fetchVoltageLogs();
+        }
+      }, 3000);
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      }
+    });
+
+    window.addEventListener('message', (event) => {
+      if (!event.data || typeof event.data !== 'object') return;
+      if (event.data.type === 'OPEN_BUILTIN_CONTROLS' || event.data.type === 'OPEN_DEVICE_CONTROL') {
+        switchPortalTab('controls');
+        if (event.data.deviceId) {
+          showToast(`Selected Device: ${event.data.deviceId}`);
+        }
+      } else if (event.data.type === 'OPEN_ADD_DEVICE_MODAL') {
+        switchPortalTab('controls');
+        openDeviceModal('SLAVE');
+      }
+    });
+
+    function toggleLayoutWidth() {
+      document.body.classList.toggle('wide-layout');
+      const isWide = document.body.classList.contains('wide-layout');
+      document.getElementById('btnLayoutToggle').textContent = isWide ? 'Mobile Frame View' : 'Wide Desktop View';
+    }
+
+    function openPinoutModal() {
+      document.getElementById('pinoutModalBackdrop').classList.add('active');
+    }
+
+    function closePinoutModal() {
+      document.getElementById('pinoutModalBackdrop').classList.remove('active');
+    }
+
+    // ========================================================================
+    // Screen Navigation
+    // ========================================================================
+    function navigateTo(screenName) {
+      document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+      const target = document.getElementById(`screen-${screenName}`);
+      if (target) {
+        target.classList.add('active');
+      }
+
+      if (screenName === 'dashboard') {
+        updateDashboardHeader();
+        renderDashboardQuickMotors();
+      } else if (screenName === 'settings') {
+        document.getElementById('etCustomerId').value = state.customerId;
+        document.getElementById('etControllerIp').value = state.controllerIp;
+        document.getElementById('etSoftApIp').value = state.softApIp;
+        updateSyncPreview();
+        renderSyncHistory();
+      } else if (screenName === 'softap') {
+        document.getElementById('lblSoftApIp').textContent = state.softApIp;
+        document.getElementById('softApGatewayBadge').textContent = state.softApIp;
+        document.getElementById('errSoftApIp').textContent = state.softApIp;
+        loadSoftApSettings();
+      } else if (screenName === 'voltage-logs') {
+        populateVoltageLogDeviceDropdown();
+        fetchVoltageLogs();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function updateDashboardHeader() {
+      const cid = (state.customerId || '').trim();
+      document.getElementById('tvCustomerStatus').textContent = cid
+        ? `Customer ID: ${cid}`
+        : 'Customer ID: Not Set (Tap to Configure)';
+      document.getElementById('tvIpStatus').textContent = `Controller IP: ${state.controllerIp || DEFAULTS.CUSTOMER_IP}`;
+    }
+
+    // ========================================================================
+    // Dashboard Card Actions
+    // ========================================================================
+    function handleSmartLogin() {
+      const cid = (state.customerId || '').trim();
+      if (!cid) {
+        showToast('Please configure your Customer ID in Settings first.');
+        navigateTo('settings');
+        return;
+      }
+      const localUrl = `/cloud-portal/cdevicelist.php?customerid=${encodeURIComponent(cid)}`;
+      openWebPortal('Master & Slave Control Center', localUrl, 'controls');
+    }
+
+    function handleCloudLogin() {
+      const localUrl = `/cloud-portal/newcustomerlogin.php`;
+      openWebPortal('Customer Portal Login', localUrl, 'iframe');
+    }
+
+    function openLiveControlsDirectly() {
+      const cid = (state.customerId || '').trim();
+      const localUrl = `/cloud-portal/cdevicelist.php?customerid=${encodeURIComponent(cid)}`;
+      openWebPortal('Master & Slave Control Center', localUrl, 'controls');
+    }
+
+    function openWebPortal(title, localUrl, initialTab = 'controls') {
+      document.getElementById('portalToolbarTitle').textContent = title;
+      state.currentPortalProxiedUrl = localUrl;
+
+      navigateTo('portal');
+      document.getElementById('portalIframe').src = localUrl;
+      switchPortalTab(initialTab);
+    }
+
+    function switchPortalTab(tab) {
+      const isIframe = tab === 'iframe';
+      document.getElementById('tabBtnCloudIframe').classList.toggle('active', isIframe);
+      document.getElementById('tabBtnLiveControls').classList.toggle('active', !isIframe);
+      document.getElementById('portalIframeView').style.display = isIframe ? 'flex' : 'none';
+      document.getElementById('portalControlsView').style.display = isIframe ? 'none' : 'block';
+
+      if (!isIframe) {
+        document.getElementById('controlsCidLabel').textContent = state.customerId || 'ALL';
+        fetchMotorDevices();
+      } else {
+        const iframe = document.getElementById('portalIframe');
+        iframe.src = state.currentPortalProxiedUrl;
+      }
+    }
+
+    function refreshPortalView() {
+      const isIframe = document.getElementById('tabBtnCloudIframe').classList.contains('active');
+      if (isIframe) {
+        const iframe = document.getElementById('portalIframe');
+        iframe.src = state.currentPortalProxiedUrl;
+        showToast('Reloaded Device Registry Table');
+      } else {
+        fetchMotorDevices();
+        showToast('Refreshed Devices');
+      }
+    }
+
+    function setRoleFilter(role) {
+      state.roleFilter = role;
+      document.getElementById('chipFilterAll').classList.toggle('active', role === 'ALL');
+      document.getElementById('chipFilterMaster').classList.toggle('active', role === 'MASTER');
+      document.getElementById('chipFilterSlave').classList.toggle('active', role === 'SLAVE');
+      renderMotorDevices();
+    }
+
+    // ========================================================================
+    // Settings & Hardware Sync
+    // ========================================================================
+    document.addEventListener('input', (e) => {
+      if (e.target && (e.target.id === 'etCustomerId' || e.target.id === 'etControllerIp')) {
+        updateSyncPreview();
+      }
+    });
+
+    function getSyncHardwareUrl(cid) {
+      const cleanCid = (cid || '').trim();
+      return cleanCid.length > 0 ? `/*x${cleanCid}/` : `/*x/`;
+    }
+
+    function updateSyncPreview() {
+      const cidEl = document.getElementById('etCustomerId');
+      const cid = cidEl ? cidEl.value.trim().toUpperCase() : state.customerId;
+      const previewEl = document.getElementById('syncUrlPreview');
+      if (previewEl) {
+        previewEl.textContent = getSyncHardwareUrl(cid);
+      }
+    }
+
+    async function handleSaveSettings(navigateBack = false) {
+      const cid = document.getElementById('etCustomerId').value.trim().toUpperCase();
+      const ip = document.getElementById('etControllerIp').value.trim() || DEFAULTS.CUSTOMER_IP;
+      const softApIp = document.getElementById('etSoftApIp').value.trim() || DEFAULTS.SOFTAP_IP;
+
+      state.customerId = cid;
+      state.controllerIp = ip;
+      state.softApIp = softApIp;
+
+      localStorage.setItem(PREFS_KEYS.CUSTOMER_ID, cid);
+      localStorage.setItem(PREFS_KEYS.CONTROLLER_IP, ip);
+      localStorage.setItem(PREFS_KEYS.SOFTAP_IP, softApIp);
+
+      try {
+        await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ customerId: cid, controllerIp: ip, softApIp })
+        });
+      } catch (_) {}
+
+      showToast('SAVED');
+      if (navigateBack) {
+        navigateTo('dashboard');
+      }
+    }
+
+    async function handleSaveAndSync() {
+      await handleSaveSettings(false);
+
+      const syncUrl = getSyncHardwareUrl(state.customerId);
+      const progressEl = document.getElementById('syncProgress');
+      const btnSaveSync = document.getElementById('btnSaveSync');
+
+      progressEl.classList.add('active');
+      btnSaveSync.disabled = true;
+
+      try {
+        const res = await fetch('/api/hardware/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customerId: state.customerId,
+            controllerIp: state.controllerIp
+          })
+        });
+        const data = await res.json();
+
+        progressEl.classList.remove('active');
+        btnSaveSync.disabled = false;
+
+        await fetchBackendState();
+        renderSyncHistory();
+
+        showAlertDialog(
+          data.title || 'Controller Settings Saved',
+          data.message || `Controller settings saved (${syncUrl})`,
+          () => navigateTo('dashboard')
+        );
+      } catch (err) {
+        progressEl.classList.remove('active');
+        btnSaveSync.disabled = false;
+
+        showAlertDialog(
+          'Controller Sync Notice',
+          `Settings were saved locally (${syncUrl}).`,
+          () => navigateTo('dashboard')
+        );
+      }
+    }
+
+    function renderSyncHistory() {
+      const container = document.getElementById('syncHistoryList');
+      if (!container) return;
+      if (!state.syncHistory || state.syncHistory.length === 0) {
+        container.innerHTML = 'No sync commands recorded yet.';
+        return;
+      }
+      container.innerHTML = '<div style="font-weight:600;margin-bottom:4px;">Recent Sync Logs:</div>' +
+        state.syncHistory.slice(0, 5).map((item) => `
+          <div style="padding:6px 0;border-top:1px solid var(--divider);">
+            <span style="color:var(--primary);font-weight:700;">[${escapeHtml(item.status)}]</span>
+            <code>${escapeHtml(item.targetUrl)}</code> — ${escapeHtml(item.response)}
+          </div>
+        `).join('');
+    }
+
+    // ========================================================================
+    // SoftAP Direct Setup
+    // ========================================================================
+    function switchSoftApTab(tab) {
+      const isConfig = tab === 'configurator';
+      document.getElementById('btnSoftApModeConfig').classList.toggle('active', isConfig);
+      document.getElementById('btnSoftApModeDirect').classList.toggle('active', !isConfig);
+      document.getElementById('softApConfiguratorView').style.display = isConfig ? 'block' : 'none';
+      document.getElementById('softApDirectView').style.display = isConfig ? 'none' : 'flex';
+    }
+
+    async function loadSoftApSettings() {
+      try {
+        const res = await fetch('/api/softap');
+        const data = await res.json();
+        if (data && data.config) {
+          document.getElementById('sapStationSsid').value = data.config.stationSsid || '';
+          document.getElementById('sapStationPass').value = data.config.stationPassword || '';
+          document.getElementById('sapCustomerId').value = state.customerId || data.config.customerId || '';
+          document.getElementById('sapControllerIp').value = state.controllerIp || data.config.controllerIp || '';
+          document.getElementById('sapLoraBand').value = (data.config.loraFrequency && data.config.loraFrequency.includes('433')) ? data.config.loraFrequency : '433 MHz (Ebyte E32-433T20D)';
+          document.getElementById('sapDevEui').value = data.config.devEui || '';
+          document.getElementById('sapDryRun').value = data.config.dryRunCutoffAmps ?? 3.5;
+          document.getElementById('sapOverload').value = data.config.overloadCutoffAmps ?? 18.0;
+        }
+      } catch (_) {}
+    }
+
+    async function saveSoftApConfig() {
+      const payload = {
+        stationSsid: document.getElementById('sapStationSsid').value.trim(),
+        stationPassword: document.getElementById('sapStationPass').value,
+        customerId: document.getElementById('sapCustomerId').value.trim().toUpperCase(),
+        controllerIp: document.getElementById('sapControllerIp').value.trim(),
+        loraFrequency: document.getElementById('sapLoraBand').value,
+        devEui: document.getElementById('sapDevEui').value.trim().toUpperCase(),
+        dryRunCutoffAmps: parseFloat(document.getElementById('sapDryRun').value) || 3.5,
+        overloadCutoffAmps: parseFloat(document.getElementById('sapOverload').value) || 18.0
+      };
+
+      if (payload.customerId) {
+        state.customerId = payload.customerId;
+        localStorage.setItem(PREFS_KEYS.CUSTOMER_ID, payload.customerId);
+      }
+      if (payload.controllerIp) {
+        state.controllerIp = payload.controllerIp;
+        localStorage.setItem(PREFS_KEYS.CONTROLLER_IP, payload.controllerIp);
+      }
+
+      // Also push Wi-Fi credentials directly to the ESP32 Master Wi-Fi Manager (192.168.4.1 or LAN IP) if reachable
+      const espPayload = {
+        ...payload,
+        renderBaseUrl: window.location.origin
+      };
+      let espSynced = false;
+      for (const targetIp of [state.softApIp || '192.168.4.1', state.controllerIp]) {
+        if (!targetIp) continue;
+        try {
+          const ctrl = new AbortController();
+          const tid = setTimeout(() => ctrl.abort(), 1800);
+          const espRes = await fetch(`http://${targetIp}/api/softap`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(espPayload),
+            signal: ctrl.signal
+          });
+          clearTimeout(tid);
+          if (espRes.ok) {
+            espSynced = true;
+            break;
+          }
+        } catch (_) {}
+      }
+
+      try {
+        const res = await fetch('/api/softap', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        showAlertDialog(
+          'SoftAP Configuration Saved',
+          `${espSynced ? 'Sent directly to ESP32 Master Wi-Fi Manager & saved on server!' : data.message}\n\nWi-Fi SSID: ${payload.stationSsid || '(Unchanged)'}\nCustomer ID: ${state.customerId || 'UNSET'}\nController LAN IP: ${state.controllerIp}`,
+          () => navigateTo('dashboard')
+        );
+      } catch (e) {
+        showAlertDialog(
+          espSynced ? 'ESP32 Master Wi-Fi Updated' : 'Saved Locally',
+          espSynced
+            ? `Wi-Fi credentials sent directly to ESP32 Master (${state.softApIp}). Controller is restarting onto "${payload.stationSsid}".`
+            : 'Saved locally in browser.'
+        );
+      }
+    }
+
+    function openPhoneWifiSettings() {
+      const isAndroid = /Android/i.test(navigator.userAgent);
+      if (isAndroid) {
+        window.location.href = 'intent:#Intent;action=android.settings.WIFI_SETTINGS;end';
+      } else {
+        showAlertDialog(
+          'Connect to Controller Wi-Fi Hotspot',
+          `1. Open your device's Wi-Fi Settings.\n2. Select the hotspot named "KKSAKTHI_LORA_AP".\n3. Return here to configure ${state.softApIp}.`
+        );
+      }
+    }
+
+    function reloadSoftAp() {
+      loadSoftApSettings();
+      showToast(`Reloaded SoftAP (${state.softApIp})`);
+    }
+
+    function probeDirectSoftAp() {
+      switchSoftApTab('configurator');
+      showToast(`Loaded SoftAP Configurator (${state.softApIp})`);
+    }
+
+    // ========================================================================
+    // Master & Slave Devices Fetching, Rendering & Control
+    // ========================================================================
+    async function fetchHealthStatus() {
+      try {
+        const res = await fetch('/api/health');
+        const data = await res.json();
+        const pill = document.getElementById('topStoragePill');
+        if (pill && data.storage) {
+          const isMongo = data.storage.mode === 'mongodb' && data.storage.connected;
+          pill.innerHTML = `<span class="status-dot"></span> ${isMongo ? 'Online • MongoDB' : 'Online • Local'}`;
+        }
+      } catch (_) {}
+    }
+
+    async function fetchBackendState() {
+      try {
+        const res = await fetch('/api/settings');
+        const data = await res.json();
+        if (data.preferences) {
+          if (!localStorage.getItem(PREFS_KEYS.CUSTOMER_ID) && data.preferences.customerId) {
+            state.customerId = data.preferences.customerId;
+          }
+          if (!localStorage.getItem(PREFS_KEYS.CONTROLLER_IP) && data.preferences.controllerIp) {
+            state.controllerIp = data.preferences.controllerIp;
+          }
+          if (!localStorage.getItem(PREFS_KEYS.SOFTAP_IP) && data.preferences.softApIp) {
+            state.softApIp = data.preferences.softApIp;
+          }
+          state.syncHistory = data.syncHistory || [];
+        }
+        updateDashboardHeader();
+      } catch (_) {}
+    }
+
+    async function fetchMotorDevices() {
+      try {
+        const cidParam = (state.customerId || '').trim();
+        const url = cidParam
+          ? `/api/devices?customerid=${encodeURIComponent(cidParam)}`
+          : `/api/devices`;
+        const res = await fetch(url);
+        const data = await res.json();
+        state.devices = data.devices || [];
+        updateDeviceRoleCounts();
+        renderMotorDevices();
+        renderDashboardQuickMotors();
+      } catch (_) {}
+    }
+
+    function updateDeviceRoleCounts() {
+      const mastersCount = state.devices.filter((d) => d.role === 'MASTER').length;
+      const slavesCount = state.devices.filter((d) => d.role !== 'MASTER').length;
+      const elAll = document.getElementById('countAll');
+      const elMasters = document.getElementById('countMasters');
+      const elSlaves = document.getElementById('countSlaves');
+      if (elAll) elAll.textContent = state.devices.length;
+      if (elMasters) elMasters.textContent = mastersCount;
+      if (elSlaves) elSlaves.textContent = slavesCount;
+    }
+
+    function renderDashboardQuickMotors() {
+      const container = document.getElementById('dashboardQuickMotors');
+      if (!container) return;
+
+      if (!state.devices.length) {
+        container.innerHTML = `
+          <div class="empty-devices-box">
+            <div style="font-size:15px;font-weight:700;color:var(--text-primary);">No Master or Slave Devices Added Yet</div>
+            <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;margin-bottom:14px;">
+              Register your ESP32 Master Controller and 28-Pin PIC18F25K22 Motor Starter Slaves to begin monitoring and control.
+            </div>
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+              <button class="dialog-btn" style="background:var(--secondary);" onclick="openDeviceModal('MASTER')">
+                + Add ESP32 Master
+              </button>
+              <button class="dialog-btn" onclick="openDeviceModal('SLAVE')">
+                + Add PIC18F25K22 Slave
+              </button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.devices.map((d) => {
+        if (d.role === 'MASTER') {
+          const linkedSlavesCount = state.devices.filter((s) => s.role !== 'MASTER' && s.masterId === d.deviceId).length;
+          return `
+            <div class="motor-device-card master-card" style="padding:12px 14px;margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div>
+                  <span class="role-tag master">ESP32 MASTER</span>
+                  <div style="font-size:14px;font-weight:700;color:var(--text-primary);">${escapeHtml(d.name)}</div>
+                  <div style="font-size:12px;color:var(--text-secondary);">
+                    ID: <strong>${escapeHtml(d.deviceId)}</strong> • IP: ${escapeHtml(d.controllerIp)} • Linked Slaves: <strong>${linkedSlavesCount}</strong>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button class="btn-card-action" onclick="openDeviceModal('SLAVE', null, '${escapeHtml(d.deviceId)}')">
+                    + Add Slave
+                  </button>
+                  <button class="btn-card-action" onclick="openLiveControlsDirectly()">
+                    Manage
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        const isOn = d.motorState === 'ON';
+        return `
+          <div class="motor-device-card slave-card" style="padding:12px 14px;margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <span class="role-tag slave">PIC18F25K22 SLAVE${d.masterId ? ` • MASTER: ${escapeHtml(d.masterId)}` : ''}</span>
+                <div style="font-size:14px;font-weight:700;color:var(--text-primary);">${escapeHtml(d.name)}</div>
+                <div style="font-size:12px;color:var(--text-secondary);">
+                  ID: <strong>${escapeHtml(d.deviceId)}</strong> • R/Y/B: ${escapeHtml(d.phaseVoltage?.r ?? 0)}/${escapeHtml(d.phaseVoltage?.y ?? 0)}/${escapeHtml(d.phaseVoltage?.b ?? 0)}V • CT1: ${escapeHtml(d.phaseCurrent?.r ?? 0)}A
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="motor-badge ${isOn ? 'on' : 'off'}">${isOn ? 'RB4 ON' : 'RB5 OFF'}</span>
+                <button
+                  onclick="controlMotor('${escapeHtml(d.deviceId)}', 'TOGGLE')"
+                  style="background:${isOn ? '#C62828' : '#2E7D32'};color:#fff;border:none;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;"
+                >
+                  ${isOn ? 'STOP' : 'START'}
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMotorDevices() {
+      const container = document.getElementById('motorDevicesList');
+      if (!container) return;
+
+      const filtered = state.devices.filter((d) => {
+        if (state.roleFilter === 'MASTER') return d.role === 'MASTER';
+        if (state.roleFilter === 'SLAVE') return d.role !== 'MASTER';
+        return true;
+      });
+
+      if (!filtered.length) {
+        container.innerHTML = `
+          <div class="empty-devices-box">
+            <div style="font-size:16px;font-weight:700;color:var(--text-primary);">
+              ${state.roleFilter === 'MASTER'
+                ? 'No ESP32 Master Devices Registered'
+                : state.roleFilter === 'SLAVE'
+                ? 'No PIC18F25K22 Slave Devices Registered'
+                : 'No Master or Slave Devices Registered'}
+            </div>
+            <div style="font-size:13px;color:var(--text-secondary);margin-top:6px;margin-bottom:16px;">
+              Add your ESP32 Master Controller first, then add one or more 28-Pin PIC18F25K22 Motor Starter Slaves linked to that Master.
+            </div>
+            <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+              <button class="dialog-btn" style="background:var(--secondary);" onclick="openDeviceModal('MASTER')">
+                + Add ESP32 Master
+              </button>
+              <button class="dialog-btn" onclick="openDeviceModal('SLAVE')">
+                + Add PIC18F25K22 Slave
+              </button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map((d) => {
+        if (d.role === 'MASTER') {
+          const linkedSlaves = state.devices.filter((s) => s.role !== 'MASTER' && s.masterId === d.deviceId);
+          const linkedSlavesHtml = linkedSlaves.length
+            ? linkedSlaves.map((s) => `<span style="display:inline-block;background:#E8F5E9;color:#1B5E20;border:1px solid #A5D6A7;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:700;margin:2px;">${escapeHtml(s.deviceId)} (${escapeHtml(s.motorState)})</span>`).join('')
+            : '<span style="font-size:12px;color:var(--text-secondary);">No PIC18F25K22 slaves linked yet</span>';
+
+          return `
+            <div class="motor-device-card master-card">
+              <div class="motor-header">
+                <div>
+                  <span class="role-tag master">ESP32 MASTER CONTROLLER (LORA BRIDGE)</span>
+                  <div style="font-size:16px;font-weight:700;color:var(--text-primary);">${escapeHtml(d.name)}</div>
+                  <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">
+                    Master ID: <strong>${escapeHtml(d.deviceId)}</strong>
+                    ${d.customerId ? ` • Customer ID: <strong>${escapeHtml(d.customerId)}</strong>` : ''}
+                  </div>
+                </div>
+                <span class="motor-badge master-status">
+                  ● ${escapeHtml(d.status || 'READY')}
+                </span>
+              </div>
+
+              <div class="telemetry-grid">
+                <div class="telemetry-box">
+                  <div class="telemetry-label">Controller LAN IP</div>
+                  <div class="telemetry-val">${escapeHtml(d.controllerIp || '-')}</div>
+                </div>
+                <div class="telemetry-box">
+                  <div class="telemetry-label">LoRa Frequency</div>
+                  <div class="telemetry-val">${escapeHtml(d.loraFrequency || '433 MHz (Ebyte E32-433T20D)')}</div>
+                </div>
+                <div class="telemetry-box">
+                  <div class="telemetry-label">Hardware DevEUI</div>
+                  <div class="telemetry-val">${escapeHtml(d.devEui || 'N/A')}</div>
+                </div>
+                <div class="telemetry-box">
+                  <div class="telemetry-label">UART1 Bridge</div>
+                  <div class="telemetry-val">9600 Bd 8N1</div>
+                </div>
+                <div class="telemetry-box">
+                  <div class="telemetry-label">Linked Slaves</div>
+                  <div class="telemetry-val">${linkedSlaves.length} Slave(s)</div>
+                </div>
+                <div class="telemetry-box">
+                  <div class="telemetry-label">Last Updated</div>
+                  <div class="telemetry-val">${d.lastUpdated ? new Date(d.lastUpdated).toLocaleTimeString() : '-'}</div>
+                </div>
+              </div>
+
+              <div style="background:var(--surface-variant);padding:10px 12px;border-radius:10px;margin-top:8px;">
+                <div style="font-size:11px;font-weight:700;color:var(--text-secondary);margin-bottom:4px;">
+                  Paired PIC18F25K22 Slave Nodes:
+                </div>
+                <div>${linkedSlavesHtml}</div>
+              </div>
+
+              <div class="motor-controls-row">
+                <button class="btn-card-action" style="background:#E0F2F1;color:#00695C;border-color:#80CBC4;" onclick="openDeviceModal('SLAVE', null, '${escapeHtml(d.deviceId)}')">
+                  + Add Linked Slave
+                </button>
+                <button class="btn-card-action" onclick="controlMotor('${escapeHtml(d.deviceId)}', 'SYNC')">
+                  Sync Master
+                </button>
+                <button class="btn-card-action" onclick="openDeviceModal('MASTER', '${escapeHtml(d.deviceId)}')">
+                  Edit
+                </button>
+                <button class="btn-card-action danger" onclick="deleteDevice('${escapeHtml(d.deviceId)}')">
+                  Delete
+                </button>
+              </div>
+            </div>
+          `;
+        }
+
+        const isOn = d.motorState === 'ON';
+        const masterObj = d.masterId ? state.devices.find((m) => m.role === 'MASTER' && m.deviceId === d.masterId) : null;
+        const masterLabel = d.masterId
+          ? `Linked Master: ${escapeHtml(d.masterId)}${masterObj ? ` (${escapeHtml(masterObj.name)})` : ''}`
+          : 'Standalone (No Master Linked)';
+        const nextMode = d.mode === 'MANUAL' ? 'AUTO' : (d.mode === 'AUTO' ? 'TIMER' : 'MANUAL');
+
+        return `
+          <div class="motor-device-card slave-card">
+            <div class="motor-header">
+              <div>
+                <span class="role-tag slave">PIC18F25K22 SLAVE (28-PIN SPDIP • ADDR #${escapeHtml(d.slaveAddress || '1')} • ID '${escapeHtml(d.deviceIdChar || 'C')}')</span>
+                <div style="font-size:16px;font-weight:700;color:var(--text-primary);">${escapeHtml(d.name)}</div>
+                <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">
+                  Slave ID: <strong>${escapeHtml(d.deviceId)}</strong> • ${escapeHtml(d.hp)} • 20 MHz Crystal (Pins 9/10)
+                </div>
+                <div style="font-size:12px;color:var(--secondary);font-weight:600;margin-top:2px;">
+                  ${masterLabel}
+                </div>
+              </div>
+              <span class="motor-badge ${isOn ? 'on' : 'off'}">
+                ${isOn ? '● MOTOR ON' : '○ MOTOR OFF'}
+              </span>
+            </div>
+
+            <!-- 6-Box Telemetry Grid Matching Exact PIC18F25K22 ADC & Timer Channels -->
+            <div class="telemetry-grid">
+              <div class="telemetry-box">
+                <div class="telemetry-label">R/Y/B Volts (Pins 2,3,4 AN0-2)</div>
+                <div class="telemetry-val">${escapeHtml(d.phaseVoltage?.r ?? 0)} / ${escapeHtml(d.phaseVoltage?.y ?? 0)} / ${escapeHtml(d.phaseVoltage?.b ?? 0)} V</div>
+              </div>
+              <div class="telemetry-box">
+                <div class="telemetry-label">CT1 / CT2 / CT3 (AN14,4,3)</div>
+                <div class="telemetry-val">${escapeHtml(d.phaseCurrent?.r ?? 0)} / ${escapeHtml(d.phaseCurrent?.y ?? 0)} / ${escapeHtml(d.phaseCurrent?.b ?? 0)} A</div>
+              </div>
+              <div class="telemetry-box">
+                <div class="telemetry-label">Run Time (EEPROM 0x28)</div>
+                <div class="telemetry-val">${escapeHtml(d.runTimeFormatted || '00:00')} (HH:MM)</div>
+              </div>
+              <div class="telemetry-box">
+                <div class="telemetry-label">Dry-Run / Delay [C#]</div>
+                <div class="telemetry-val">${escapeHtml(d.dryRunCutoffAmps ?? 3.5)} A / ${escapeHtml(d.tripDelaySec ?? 10)} s</div>
+              </div>
+              <div class="telemetry-box">
+                <div class="telemetry-label">Protection Status</div>
+                <div class="telemetry-val" style="color:${d.faultStatus === 'NORMAL' ? '#2E7D32' : '#C62828'};">
+                  ${escapeHtml(d.faultStatus || 'NORMAL')}
+                </div>
+              </div>
+              <div class="telemetry-box">
+                <div class="telemetry-label">Schedule (${escapeHtml(d.mode)}) [C&amp;]</div>
+                <div class="telemetry-val">
+                  ${escapeHtml(d.schedule?.startTime || '06:00')}-${escapeHtml(d.schedule?.stopTime || '09:00')}
+                  (${d.schedule?.enabled ? 'ON' : 'OFF'})
+                </div>
+              </div>
+            </div>
+
+            <!-- Active-LOW PORTB Pin States on PIC18F25K22 -->
+            <div class="pic-pin-badges">
+              <span class="pic-pin-badge ${isOn ? 'active-low-on' : ''}">
+                Pin 25 (RB4 START Relay Pads 8-9): ${isOn ? '0 (LATB4 ON)' : '1 (OFF)'}
+              </span>
+              <span class="pic-pin-badge ${!isOn ? 'active-low-on' : ''}">
+                Pin 26 (RB5 STOP Relay Pads 10-12): ${!isOn ? '0 (LATB5 Cut)' : '1 (Idle)'}
+              </span>
+              <span class="pic-pin-badge ${isOn ? 'active-low-on' : ''}">
+                Pin 22 (RB1 Motor LED): ${isOn ? '0 (LED ON)' : '1 (LED OFF)'}
+              </span>
+              <span class="pic-pin-badge">
+                Pin 21 (RB0 LoRa EN) • Pins 17/18 (RC6/RC7 UART1 9600)
+              </span>
+              <span class="pic-pin-badge">
+                Pin 24 (RB3 ONSW) • Pin 23 (RB2 OFFSW)
+              </span>
+            </div>
+
+            <!-- Live UART1 9600-Baud LoRa Frame Strip -->
+            <div class="pic-frame-strip">
+              <div><strong>UART1 RX (Pin 18 Cmd):</strong> <code>${escapeHtml(d.lastCommandFrame || 'C#003.5101')}</code></div>
+              <div><strong>UART1 TX (Pin 17 Tlm):</strong> <code>${escapeHtml(d.lastTelemetryPacket || '$C0000.000000000000.000.000:001')}</code></div>
+              ${d.lastStateChangeAt ? `<div><strong>Last ${escapeHtml(d.motorState)} Event:</strong> ${escapeHtml(new Date(d.lastStateChangeAt).toLocaleString())} — ${escapeHtml(d.lastStateReason || '')}</div>` : ''}
+            </div>
+
+            <div class="motor-controls-row">
+              <button class="btn-motor-start" onclick="controlMotor('${escapeHtml(d.deviceId)}', 'ON')">
+                START (RB4=0)
+              </button>
+              <button class="btn-motor-stop" onclick="controlMotor('${escapeHtml(d.deviceId)}', 'OFF')">
+                STOP (RB5=0)
+              </button>
+              <button class="btn-card-action" onclick="controlMotor('${escapeHtml(d.deviceId)}', 'POLL')" title="Send 'c' status poll to PIC18F25K22">
+                Poll ("c")
+              </button>
+              <button class="btn-card-action" onclick="openCalModal('${escapeHtml(d.deviceId)}')" title="Send 'M' 3-Phase Voltage Calibration">
+                Calibrate ("M")
+              </button>
+              <button class="btn-card-action" onclick="openVoltageLogsScreen('${escapeHtml(d.deviceId)}')" title="View Motor ON/OFF Time & Reason History">
+                ON/OFF Logs
+              </button>
+              <button class="btn-card-action" onclick="controlMotor('${escapeHtml(d.deviceId)}', null, '${nextMode}')">
+                Mode: ${escapeHtml(d.mode)}
+              </button>
+              <button class="btn-card-action" onclick="openDeviceModal('SLAVE', '${escapeHtml(d.deviceId)}')">
+                Edit
+              </button>
+              <button class="btn-card-action danger" onclick="deleteDevice('${escapeHtml(d.deviceId)}')">
+                Delete
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function controlMotor(deviceId, action, mode) {
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(deviceId)}/control`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, mode })
+        });
+        const data = await res.json();
+        if (data.success) {
+          if (data.device.role === 'MASTER') {
+            showToast(`${deviceId}: Master ${data.device.status}`);
+          } else {
+            const frameInfo = data.command?.loraFrame ? ` [${data.command.loraFrame}]` : '';
+            showToast(`${deviceId}: Motor ${data.device.motorState} (${data.device.mode})${frameInfo}`);
+          }
+          await fetchMotorDevices();
+        }
+      } catch (e) {
+        showToast('Failed to send command');
+      }
+    }
+
+    // 3-Phase Voltage Calibration ("M" + RRRYYYBBB)
+    function openCalModal(deviceId) {
+      const dev = state.devices.find((d) => d.deviceId === deviceId);
+      if (!dev) return;
+      document.getElementById('calDeviceId').value = dev.deviceId;
+      document.getElementById('calVR').value = dev.calibrationVoltage?.r || dev.phaseVoltage?.r || 415;
+      document.getElementById('calVY').value = dev.calibrationVoltage?.y || dev.phaseVoltage?.y || 415;
+      document.getElementById('calVB').value = dev.calibrationVoltage?.b || dev.phaseVoltage?.b || 415;
+      document.getElementById('calModalBackdrop').classList.add('active');
+    }
+
+    function closeCalModal() {
+      document.getElementById('calModalBackdrop').classList.remove('active');
+    }
+
+    async function submitCalibrationForm(event) {
+      event.preventDefault();
+      const deviceId = document.getElementById('calDeviceId').value;
+      const r = parseInt(document.getElementById('calVR').value, 10) || 415;
+      const y = parseInt(document.getElementById('calVY').value, 10) || 415;
+      const b = parseInt(document.getElementById('calVB').value, 10) || 415;
+
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(deviceId)}/calibrate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ r, y, b })
+        });
+        const data = await res.json();
+        closeCalModal();
+        if (data.success) {
+          showToast(`Queued Calibration: ${data.loraFrame}`);
+          await fetchMotorDevices();
+        } else {
+          showToast(data.error || 'Calibration failed');
+        }
+      } catch (_) {
+        showToast('Failed to queue calibration');
+      }
+    }
+
+    async function deleteDevice(deviceId) {
+      const target = state.devices.find((d) => d.deviceId === deviceId);
+      const label = target ? `${target.role} "${target.name}" (${deviceId})` : deviceId;
+      if (!confirm(`Are you sure you want to remove ${label}?`)) {
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(deviceId)}`, {
+          method: 'DELETE'
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast(`Removed ${deviceId}`);
+          await fetchMotorDevices();
+        } else {
+          showToast(data.error || 'Failed to delete device');
+        }
+      } catch (_) {
+        showToast('Error deleting device');
+      }
+    }
+
+    // ========================================================================
+    // Add / Edit Master & Slave Device Modal
+    // ========================================================================
+    function populateMasterDropdown(selectedMasterId = '') {
+      const select = document.getElementById('dmMasterId');
+      const masters = state.devices.filter((d) => d.role === 'MASTER');
+      select.innerHTML = `<option value="">-- Standalone / Unlinked --</option>` +
+        masters.map((m) =>
+          `<option value="${escapeHtml(m.deviceId)}" ${m.deviceId === selectedMasterId ? 'selected' : ''}>${escapeHtml(m.deviceId)} — ${escapeHtml(m.name)}</option>`
+        ).join('');
+    }
+
+    function selectModalRole(role) {
+      const cleanRole = role === 'MASTER' ? 'MASTER' : 'SLAVE';
+      document.getElementById('dmRole').value = cleanRole;
+
+      const isMaster = cleanRole === 'MASTER';
+      document.getElementById('btnRoleMaster').classList.toggle('active', isMaster);
+      document.getElementById('btnRoleSlave').classList.toggle('active', !isMaster);
+
+      document.getElementById('masterFieldsGroup').style.display = isMaster ? 'block' : 'none';
+      document.getElementById('slaveFieldsGroup').style.display = isMaster ? 'none' : 'block';
+      document.getElementById('lblDmName').textContent = isMaster
+        ? 'Master Controller Name / Location *'
+        : 'PIC18F25K22 Slave / Motor Starter Name *';
+
+      if (document.getElementById('dmEditMode').value === 'create') {
+        const count = state.devices.filter((d) => (isMaster ? d.role === 'MASTER' : d.role !== 'MASTER')).length + 1;
+        const prefix = isMaster ? 'ESP32-MST' : 'PIC18-SLV';
+        document.getElementById('dmDeviceId').value = `${prefix}-${String(count).padStart(2, '0')}`;
+        if (!isMaster) {
+          document.getElementById('dmSlaveAddress').value = count;
+        }
+      }
+    }
+
+    function openDeviceModal(role = 'SLAVE', editDeviceId = null, preselectedMasterId = '') {
+      const editModeEl = document.getElementById('dmEditMode');
+      const deviceIdInput = document.getElementById('dmDeviceId');
+      const roleSelectorWrap = document.getElementById('deviceRoleSelectorWrap');
+
+      populateMasterDropdown(preselectedMasterId);
+
+      if (editDeviceId) {
+        const existing = state.devices.find((d) => d.deviceId === editDeviceId);
+        if (!existing) return;
+
+        editModeEl.value = 'edit';
+        roleSelectorWrap.style.display = 'none';
+        selectModalRole(existing.role || 'SLAVE');
+
+        document.getElementById('deviceModalTitle').textContent = `Edit ${existing.role === 'MASTER' ? 'ESP32 Master' : 'PIC18F25K22 Slave'}: ${existing.deviceId}`;
+        document.getElementById('dmSubmitBtn').textContent = 'Update Device';
+
+        deviceIdInput.value = existing.deviceId;
+        deviceIdInput.disabled = true;
+        document.getElementById('dmCustomerId').value = existing.customerId || state.customerId || '';
+        document.getElementById('dmName').value = existing.name || '';
+
+        if (existing.role === 'MASTER') {
+          document.getElementById('dmControllerIp').value = existing.controllerIp || state.controllerIp || DEFAULTS.CUSTOMER_IP;
+          document.getElementById('dmLoraBand').value = (existing.loraFrequency && existing.loraFrequency.includes('433')) ? existing.loraFrequency : '433 MHz (Ebyte E32-433T20D)';
+          document.getElementById('dmDevEui').value = existing.devEui || '';
+        } else {
+          populateMasterDropdown(existing.masterId || '');
+          document.getElementById('dmSlaveAddress').value = existing.slaveAddress || 1;
+          document.getElementById('dmDeviceIdChar').value = existing.deviceIdChar || 'C';
+          document.getElementById('dmHp').value = existing.hp || '5.0 HP 3-Phase';
+          document.getElementById('dmMode').value = existing.mode || 'AUTO';
+          document.getElementById('dmDryRun').value = existing.dryRunCutoffAmps ?? 3.5;
+          document.getElementById('dmOverload').value = existing.overloadCutoffAmps ?? 18.0;
+          document.getElementById('dmTripDelay').value = existing.tripDelaySec ?? 10;
+          document.getElementById('dmTimerType').value = existing.schedule?.timerType || 'ON_TIMER';
+          document.getElementById('dmStartTime').value = existing.schedule?.startTime || '06:00';
+          document.getElementById('dmStopTime').value = existing.schedule?.stopTime || '09:00';
+          document.getElementById('dmScheduleEnabled').checked = Boolean(existing.schedule?.enabled);
+        }
+      } else {
+        editModeEl.value = 'create';
+        roleSelectorWrap.style.display = 'grid';
+        deviceIdInput.disabled = false;
+        document.getElementById('dmName').value = '';
+        document.getElementById('dmCustomerId').value = state.customerId || '';
+        document.getElementById('dmControllerIp').value = state.controllerIp || DEFAULTS.CUSTOMER_IP;
+        document.getElementById('dmLoraBand').value = '433 MHz (Ebyte E32-433T20D)';
+        document.getElementById('dmDevEui').value = '';
+        document.getElementById('dmDeviceIdChar').value = 'C';
+        document.getElementById('dmHp').value = '5.0 HP 3-Phase';
+        document.getElementById('dmMode').value = 'AUTO';
+        document.getElementById('dmDryRun').value = 3.5;
+        document.getElementById('dmOverload').value = 18.0;
+        document.getElementById('dmTripDelay').value = 10;
+        document.getElementById('dmTimerType').value = 'ON_TIMER';
+        document.getElementById('dmStartTime').value = '06:00';
+        document.getElementById('dmStopTime').value = '09:00';
+        document.getElementById('dmScheduleEnabled').checked = false;
+
+        selectModalRole(role);
+        if (preselectedMasterId) {
+          document.getElementById('dmMasterId').value = preselectedMasterId;
+        } else {
+          const firstMaster = state.devices.find((d) => d.role === 'MASTER');
+          if (firstMaster && role !== 'MASTER') {
+            document.getElementById('dmMasterId').value = firstMaster.deviceId;
+          }
+        }
+
+        document.getElementById('deviceModalTitle').textContent = 'Add Master / Slave Device';
+        document.getElementById('dmSubmitBtn').textContent = 'Add Device';
+      }
+
+      document.getElementById('deviceModalBackdrop').classList.add('active');
+    }
+
+    function closeDeviceModal() {
+      document.getElementById('deviceModalBackdrop').classList.remove('active');
+    }
+
+    async function submitDeviceForm(event) {
+      event.preventDefault();
+
+      const editMode = document.getElementById('dmEditMode').value;
+      const role = document.getElementById('dmRole').value;
+      const deviceId = document.getElementById('dmDeviceId').value.trim().toUpperCase();
+      const customerId = document.getElementById('dmCustomerId').value.trim().toUpperCase();
+      const name = document.getElementById('dmName').value.trim();
+
+      if (!deviceId || !name) {
+        showToast('Device ID and Name are required');
+        return;
+      }
+
+      const payload = {
+        deviceId,
+        name,
+        role,
+        customerId
+      };
+
+      if (role === 'MASTER') {
+        payload.hardwareType = 'ESP32 Master';
+        payload.controllerIp = document.getElementById('dmControllerIp').value.trim() || DEFAULTS.CUSTOMER_IP;
+        payload.loraFrequency = document.getElementById('dmLoraBand').value;
+        payload.devEui = document.getElementById('dmDevEui').value.trim().toUpperCase();
+      } else {
+        payload.hardwareType = 'PIC18F25K22 (28-Pin SPDIP @ 20MHz)';
+        payload.masterId = document.getElementById('dmMasterId').value;
+        payload.slaveAddress = document.getElementById('dmSlaveAddress').value;
+        payload.deviceIdChar = (document.getElementById('dmDeviceIdChar').value || 'C').trim().toUpperCase().charAt(0);
+        payload.hp = document.getElementById('dmHp').value.trim() || '5.0 HP 3-Phase';
+        payload.mode = document.getElementById('dmMode').value;
+        payload.dryRunCutoffAmps = parseFloat(document.getElementById('dmDryRun').value) || 3.5;
+        payload.overloadCutoffAmps = parseFloat(document.getElementById('dmOverload').value) || 18.0;
+        payload.tripDelaySec = parseInt(document.getElementById('dmTripDelay').value, 10) || 10;
+        payload.schedule = {
+          enabled: document.getElementById('dmScheduleEnabled').checked,
+          timerType: document.getElementById('dmTimerType').value,
+          startTime: document.getElementById('dmStartTime').value || '06:00',
+          stopTime: document.getElementById('dmStopTime').value || '09:00'
+        };
+      }
+
+      try {
+        const url = editMode === 'edit'
+          ? `/api/devices/${encodeURIComponent(deviceId)}`
+          : '/api/devices';
+        const method = editMode === 'edit' ? 'PUT' : 'POST';
+
+        const res = await fetch(url, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          showToast(data.error || 'Failed to save device');
+          return;
+        }
+
+        if (customerId && !state.customerId) {
+          state.customerId = customerId;
+          localStorage.setItem(PREFS_KEYS.CUSTOMER_ID, customerId);
+          updateDashboardHeader();
+        }
+
+        closeDeviceModal();
+        showToast(editMode === 'edit' ? `Updated ${deviceId}` : `Added ${role}: ${deviceId}`);
+        await fetchMotorDevices();
+      } catch (err) {
+        showToast('Failed to save device');
+      }
+    }
+
+    // ========================================================================
+    // Motor ON/OFF Time & Reason Logs Viewer (MongoDB on_off_logs)
+    // ========================================================================
+    function populateVoltageLogDeviceDropdown(selectedDeviceId = null) {
+      const sel = document.getElementById('vlogDeviceFilter');
+      if (!sel) return;
+      const currentVal = selectedDeviceId !== null ? selectedDeviceId : sel.value;
+      const slaves = state.devices.filter((d) => d.role !== 'MASTER');
+      sel.innerHTML = '<option value="">All Slave Devices</option>' +
+        slaves.map((d) =>
+          `<option value="${escapeHtml(d.deviceId)}">${escapeHtml(d.deviceId)} — ${escapeHtml(d.name)}</option>`
+        ).join('');
+      if (currentVal && slaves.some((d) => d.deviceId === currentVal)) {
+        sel.value = currentVal;
+      } else if (currentVal) {
+        const opt = document.createElement('option');
+        opt.value = currentVal;
+        opt.textContent = currentVal;
+        sel.appendChild(opt);
+        sel.value = currentVal;
+      }
+    }
+
+    function openVoltageLogsScreen(deviceId = '') {
+      navigateTo('voltage-logs');
+      populateVoltageLogDeviceDropdown(deviceId || '');
+      fetchVoltageLogs();
+    }
+
+    function buildVoltageLogQueryString(overrideLimit = null) {
+      const params = new URLSearchParams();
+      const deviceId = document.getElementById('vlogDeviceFilter')?.value || '';
+      const eventType = document.getElementById('vlogEventFilter')?.value || '';
+      const hours = document.getElementById('vlogHoursFilter')?.value || '168';
+      const limit = overrideLimit || document.getElementById('vlogLimitFilter')?.value || '100';
+      if (deviceId) params.set('deviceId', deviceId);
+      if (eventType) params.set('event', eventType);
+      if (state.customerId) params.set('customerid', state.customerId);
+      if (hours && hours !== '0') params.set('hours', hours);
+      if (limit) params.set('limit', limit);
+      return params.toString();
+    }
+
+    async function fetchVoltageLogs() {
+      const tbody = document.getElementById('vlogTableBody');
+      const countEl = document.getElementById('vlogCountLabel');
+      const badgeEl = document.getElementById('vlogStorageBadge');
+      if (!tbody) return;
+
+      try {
+        const qs = buildVoltageLogQueryString();
+        const res = await fetch(`/api/on-off-logs?${qs}`);
+        const data = await res.json();
+
+        if (badgeEl && data.storage) {
+          const isMongo = data.storage.mode === 'mongodb' && data.storage.connected;
+          badgeEl.textContent = isMongo
+            ? `Stored in MongoDB (${data.storage.database} -> settings & on_off_logs alone)`
+            : 'Stored in Local Fallback (Set MONGODB_URI for MongoDB Atlas)';
+          badgeEl.style.color = isMongo ? 'var(--status-online)' : 'var(--status-warning)';
+        }
+
+        const stats = data.stats || {};
+        document.getElementById('vlogOnCount').textContent = stats.onCount ?? 0;
+        document.getElementById('vlogOffCount').textContent = stats.offCount ?? 0;
+        document.getElementById('vlogFaultCount').textContent = stats.faultTripCount ?? 0;
+
+        const latestOnTime = stats.latestOn?.timestamp
+          ? new Date(stats.latestOn.timestamp).toLocaleString()
+          : '-';
+        const latestOffTime = stats.latestOff?.timestamp
+          ? new Date(stats.latestOff.timestamp).toLocaleString()
+          : '-';
+        document.getElementById('vlogLatestOn').textContent = `Last ON: ${latestOnTime}`;
+        document.getElementById('vlogLatestOff').textContent = `Last OFF: ${latestOffTime}`;
+        document.getElementById('vlogLatestReason').textContent = stats.latest
+          ? `Latest: ${stats.latest.reasonCode || stats.latest.event}`
+          : 'Dry-Run / Phase / Overload';
+
+        const logs = data.logs || [];
+        if (countEl) {
+          countEl.textContent = `Showing ${logs.length} of ${stats.totalLogs ?? logs.length} ON/OFF events`;
+        }
+
+        if (!logs.length) {
+          tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-secondary);">No ON/OFF events recorded yet. Logs are saved automatically whenever a device turns ON or OFF.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = logs.map((l) => {
+          const dt = l.timestamp ? new Date(l.timestamp).toLocaleString() : '-';
+          const isOn = l.event === 'ON';
+          const isFault = l.faultStatus && l.faultStatus !== 'NORMAL';
+          return `
+            <tr>
+              <td><strong>${escapeHtml(dt)}</strong></td>
+              <td>
+                <strong>${escapeHtml(l.deviceId)}</strong><br/>
+                <span style="font-size:10px;color:var(--text-secondary);">${escapeHtml(l.deviceName || '')}</span>
+              </td>
+              <td>
+                <span class="motor-badge ${isOn ? 'on' : 'off'}" style="padding:3px 9px;font-size:11px;">
+                  ${isOn ? '● ON' : '○ OFF'}
+                </span>
+              </td>
+              <td style="white-space:normal;min-width:220px;">
+                <div style="font-weight:700;color:var(--text-primary);">${escapeHtml(l.reason || '-')}</div>
+                <div style="font-size:10px;color:var(--text-secondary);margin-top:2px;">
+                  Code: <code>${escapeHtml(l.reasonCode || '-')}</code> • Run Time: ${escapeHtml(l.runTimeFormatted || '00:00')}
+                </div>
+              </td>
+              <td><strong>${escapeHtml(l.mode || 'AUTO')}</strong></td>
+              <td style="color:${isFault ? '#C62828' : '#2E7D32'};font-weight:700;">${escapeHtml(l.faultStatus || 'NORMAL')}</td>
+              <td>${escapeHtml(l.triggerSource || 'SYSTEM')}</td>
+            </tr>
+          `;
+        }).join('');
+      } catch (err) {
+        if (countEl) countEl.textContent = 'Failed to load ON/OFF logs';
+      }
+    }
+
+    function exportVoltageLogsCsv() {
+      const qs = buildVoltageLogQueryString('1000');
+      window.location.href = `/api/on-off-logs/export?${qs}`;
+    }
+
+    async function clearVoltageLogsConfirm() {
+      const deviceId = document.getElementById('vlogDeviceFilter')?.value || '';
+      const label = deviceId ? `for ${deviceId}` : 'for ALL devices';
+      if (!confirm(`Delete saved ON/OFF logs ${label}?`)) return;
+      try {
+        const url = deviceId
+          ? `/api/on-off-logs?deviceId=${encodeURIComponent(deviceId)}`
+          : '/api/on-off-logs';
+        const res = await fetch(url, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.success) {
+          showToast(`Deleted ${data.deleted} ON/OFF log(s)`);
+          await fetchVoltageLogs();
+        }
+      } catch (_) {
+        showToast('Failed to clear ON/OFF logs');
+      }
+    }
+
+    // ========================================================================
+    // UI Helpers: Toast & AlertDialog
+    // ========================================================================
+    let toastTimeout = null;
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      box.textContent = msg;
+      box.style.display = 'block';
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        box.style.display = 'none';
+      }, 2800);
+    }
+
+    let dialogCallback = null;
+    function showAlertDialog(title, message, onOk = null) {
+      document.getElementById('dialogTitle').textContent = title;
+      document.getElementById('dialogMessage').textContent = message;
+      dialogCallback = onOk;
+      document.getElementById('dialogBackdrop').classList.add('active');
+    }
+
+    function closeAlertDialog() {
+      document.getElementById('dialogBackdrop').classList.remove('active');
+      if (typeof dialogCallback === 'function') {
+        const cb = dialogCallback;
+        dialogCallback = null;
+        cb();
+      }
+    }
+  </script>
+</body>
+</html>
