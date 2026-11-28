@@ -120,7 +120,7 @@ function hydrateDeviceFromSettings(saved) {
   return {
     ...saved,
     hardwareOnline: hasRecentHw,
-    motorState: hasRecentHw && saved.motorState === 'ON' ? 'ON' : 'OFF',
+    motorState: saved.motorState === 'ON' ? 'ON' : 'OFF',
     phaseVoltage: hasRecentHw && saved.phaseVoltage
       ? {
           r: Number(saved.phaseVoltage.r) || 0,
