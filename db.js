@@ -40,9 +40,11 @@ function sanitizeDeviceForStorage(device) {
       loraFrequency: device.loraFrequency || '',
       devEui: device.devEui || '',
       uartConfig: device.uartConfig || '9600 Baud 8N1 (E32-433T20D 433 MHz)',
-      status: device.status || 'ONLINE',
-      loraRssi: Number.isFinite(+device.loraRssi) ? +device.loraRssi : -67,
-      loraSnr: Number.isFinite(+device.loraSnr) ? +device.loraSnr : 9.5,
+      status: device.status || 'OFFLINE',
+      hardwareOnline: Boolean(device.hardwareOnline),
+      loraRssi: Number.isFinite(+device.loraRssi) ? +device.loraRssi : 0,
+      loraSnr: Number.isFinite(+device.loraSnr) ? +device.loraSnr : 0,
+      lastMasterPollAt: device.lastMasterPollAt || null,
       createdAt: device.createdAt || null,
       lastUpdated: device.lastUpdated || null
     };
@@ -60,13 +62,14 @@ function sanitizeDeviceForStorage(device) {
     customerId: device.customerId || '',
     hp: device.hp || '5.0 HP 3-Phase',
     motorState: device.motorState === 'ON' ? 'ON' : 'OFF',
+    hardwareOnline: Boolean(device.hardwareOnline),
     mode: device.mode || 'AUTO',
-    phaseVoltage: device.phaseVoltage || { r: 415, y: 413, b: 416 },
+    phaseVoltage: device.phaseVoltage || { r: 0, y: 0, b: 0 },
     calibrationVoltage: device.calibrationVoltage || { r: 415, y: 415, b: 415 },
     phaseCurrent: device.phaseCurrent || { r: 0.0, y: 0.0, b: 0.0 },
     powerFactor: Number.isFinite(+device.powerFactor) ? +device.powerFactor : 0.0,
-    loraRssi: Number.isFinite(+device.loraRssi) ? +device.loraRssi : -67,
-    loraSnr: Number.isFinite(+device.loraSnr) ? +device.loraSnr : 9.5,
+    loraRssi: Number.isFinite(+device.loraRssi) ? +device.loraRssi : 0,
+    loraSnr: Number.isFinite(+device.loraSnr) ? +device.loraSnr : 0,
     waterFlowLpm: Number.isFinite(+device.waterFlowLpm) ? +device.waterFlowLpm : 0,
     runTimeFormatted: device.runTimeFormatted || '00:00',
     runTimeDisplay: device.runTimeDisplay || device.runTimeFormatted || '00:00',
@@ -98,41 +101,51 @@ function sanitizeDeviceForStorage(device) {
 function hydrateDeviceFromSettings(saved) {
   if (!saved || typeof saved !== 'object') return saved;
   if (saved.role === 'MASTER') {
+    const lastPollMs = saved.lastMasterPollAt ? new Date(saved.lastMasterPollAt).getTime() : 0;
+    const isMasterOnline = lastPollMs > 0 && (Date.now() - lastPollMs) <= 15000;
     return {
       ...saved,
-      status: saved.status || 'ONLINE',
-      loraRssi: Number.isFinite(+saved.loraRssi) && +saved.loraRssi !== 0 ? +saved.loraRssi : -67,
-      loraSnr: Number.isFinite(+saved.loraSnr) && +saved.loraSnr !== 0 ? +saved.loraSnr : 9.5
+      status: isMasterOnline ? 'ONLINE' : 'OFFLINE',
+      hardwareOnline: isMasterOnline,
+      loraRssi: isMasterOnline && Number.isFinite(+saved.loraRssi) ? +saved.loraRssi : 0,
+      loraSnr: isMasterOnline && Number.isFinite(+saved.loraSnr) ? +saved.loraSnr : 0,
+      lastMasterPollAt: saved.lastMasterPollAt || null
     };
   }
+
   const cal = saved.calibrationVoltage || { r: 415, y: 415, b: 415 };
-  const hasValidVoltage = saved.phaseVoltage &&
-    (Number(saved.phaseVoltage.r) > 0 || Number(saved.phaseVoltage.y) > 0 || Number(saved.phaseVoltage.b) > 0);
+  const lastHwMs = saved.lastHardwarePacketAt ? new Date(saved.lastHardwarePacketAt).getTime() : 0;
+  const hasRecentHw = lastHwMs > 0 && (Date.now() - lastHwMs) <= 30000;
+
   return {
     ...saved,
-    motorState: saved.motorState === 'ON' ? 'ON' : 'OFF',
-    phaseVoltage: hasValidVoltage
+    hardwareOnline: hasRecentHw,
+    motorState: hasRecentHw && saved.motorState === 'ON' ? 'ON' : 'OFF',
+    phaseVoltage: hasRecentHw && saved.phaseVoltage
       ? {
-          r: Number(saved.phaseVoltage.r) || cal.r || 415,
-          y: Number(saved.phaseVoltage.y) || cal.y || 413,
-          b: Number(saved.phaseVoltage.b) || cal.b || 416
+          r: Number(saved.phaseVoltage.r) || 0,
+          y: Number(saved.phaseVoltage.y) || 0,
+          b: Number(saved.phaseVoltage.b) || 0
         }
-      : {
-          r: Number(cal.r) || 415,
-          y: Math.max(180, (Number(cal.y) || 415) - 2),
-          b: Math.min(600, (Number(cal.b) || 415) + 1)
-        },
+      : { r: 0, y: 0, b: 0 },
     calibrationVoltage: cal,
-    phaseCurrent: saved.phaseCurrent || { r: 0.0, y: 0.0, b: 0.0 },
-    powerFactor: Number.isFinite(+saved.powerFactor) ? +saved.powerFactor : 0.0,
-    loraRssi: Number.isFinite(+saved.loraRssi) && +saved.loraRssi !== 0 ? +saved.loraRssi : -67,
-    loraSnr: Number.isFinite(+saved.loraSnr) && +saved.loraSnr !== 0 ? +saved.loraSnr : 9.5,
-    waterFlowLpm: Number.isFinite(+saved.waterFlowLpm) ? +saved.waterFlowLpm : 0,
-    runTimeFormatted: saved.runTimeFormatted || '00:00',
-    runTimeDisplay: saved.runTimeDisplay || saved.runTimeFormatted || '00:00',
-    runTimeMinutes: Number.isFinite(+saved.runTimeMinutes) ? +saved.runTimeMinutes : 0,
-    runTimeSeconds: Number.isFinite(+saved.runTimeSeconds) ? +saved.runTimeSeconds : 0,
-    lastOnStartedAt: saved.lastOnStartedAt || null
+    phaseCurrent: hasRecentHw && saved.phaseCurrent
+      ? {
+          r: Number(saved.phaseCurrent.r) || 0.0,
+          y: Number(saved.phaseCurrent.y) || 0.0,
+          b: Number(saved.phaseCurrent.b) || 0.0
+        }
+      : { r: 0.0, y: 0.0, b: 0.0 },
+    powerFactor: hasRecentHw && Number.isFinite(+saved.powerFactor) ? +saved.powerFactor : 0.0,
+    loraRssi: hasRecentHw && Number.isFinite(+saved.loraRssi) ? +saved.loraRssi : 0,
+    loraSnr: hasRecentHw && Number.isFinite(+saved.loraSnr) ? +saved.loraSnr : 0,
+    waterFlowLpm: hasRecentHw && Number.isFinite(+saved.waterFlowLpm) ? +saved.waterFlowLpm : 0,
+    runTimeFormatted: hasRecentHw ? (saved.runTimeFormatted || '00:00') : '00:00',
+    runTimeDisplay: hasRecentHw ? (saved.runTimeDisplay || saved.runTimeFormatted || '00:00') : '00:00:00',
+    runTimeMinutes: hasRecentHw && Number.isFinite(+saved.runTimeMinutes) ? +saved.runTimeMinutes : 0,
+    runTimeSeconds: hasRecentHw && Number.isFinite(+saved.runTimeSeconds) ? +saved.runTimeSeconds : 0,
+    lastOnStartedAt: saved.lastOnStartedAt || null,
+    lastHardwarePacketAt: saved.lastHardwarePacketAt || null
   };
 }
 

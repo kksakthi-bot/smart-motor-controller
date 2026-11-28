@@ -2423,10 +2423,10 @@
             <div class="motor-device-card master-card" style="padding:12px 14px;margin-bottom:10px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
                 <div>
-                  <span class="role-tag master">ESP32 MASTER • ${escapeHtml(d.status || 'ONLINE')}</span>
+                  <span class="role-tag master">ESP32 MASTER • ${escapeHtml(d.status || 'OFFLINE')}</span>
                   <div style="font-size:14px;font-weight:700;color:var(--text-primary);">${escapeHtml(d.name)}</div>
                   <div style="font-size:12px;color:var(--text-secondary);">
-                    ID: <strong>${escapeHtml(d.deviceId)}</strong> • IP: <strong>${escapeHtml(d.controllerIp)}</strong> • Signal: <strong>${escapeHtml(d.loraRssi ?? -67)} dBm (${escapeHtml(d.loraSnr ?? 9.5)} dB)</strong> • Slaves: <strong>${linkedSlavesCount}</strong>
+                    ID: <strong>${escapeHtml(d.deviceId)}</strong> • IP: <strong>${escapeHtml(d.controllerIp)}</strong> • Signal: <strong>${escapeHtml(d.loraRssi ?? 0)} dBm (${escapeHtml(d.loraSnr ?? 0)} dB)</strong> • Slaves: <strong>${linkedSlavesCount}</strong>
                   </div>
                 </div>
                 <div style="display:flex;align-items:center;gap:6px;">
@@ -2443,9 +2443,10 @@
         }
 
         const isOn = d.motorState === 'ON';
-        const vr = d.phaseVoltage?.r ?? 415;
-        const vy = d.phaseVoltage?.y ?? 413;
-        const vb = d.phaseVoltage?.b ?? 416;
+        const hwOnline = Boolean(d.hardwareOnline);
+        const vr = d.phaseVoltage?.r ?? 0;
+        const vy = d.phaseVoltage?.y ?? 0;
+        const vb = d.phaseVoltage?.b ?? 0;
         const ct1 = d.phaseCurrent?.r ?? 0;
         const ct2 = d.phaseCurrent?.y ?? 0;
         const ct3 = d.phaseCurrent?.b ?? 0;
@@ -2453,7 +2454,7 @@
           <div class="motor-device-card slave-card" style="padding:12px 14px;margin-bottom:10px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <div>
-                <span class="role-tag slave">PIC18F25K22 SLAVE${d.masterId ? ` • MASTER: ${escapeHtml(d.masterId)}` : ''} • MODE: ${escapeHtml(d.mode || 'AUTO')}</span>
+                <span class="role-tag slave">PIC18F25K22 SLAVE${d.masterId ? ` • MASTER: ${escapeHtml(d.masterId)}` : ''} • MODE: ${escapeHtml(d.mode || 'AUTO')} • ${hwOnline ? 'ONLINE' : 'POWER OFF / OFFLINE'}</span>
                 <div style="font-size:14px;font-weight:700;color:var(--text-primary);">${escapeHtml(d.name)} <span style="font-size:12px;font-weight:600;color:var(--text-secondary);">(${escapeHtml(d.hp || '5.0 HP 3-Phase')})</span></div>
                 <div style="font-size:12px;color:var(--text-secondary);margin-top:3px;">
                   <strong style="color:#C62828;">R: ${escapeHtml(vr)}V</strong> •
@@ -2466,7 +2467,7 @@
                 </div>
               </div>
               <div style="display:flex;align-items:center;gap:8px;">
-                <span class="motor-badge ${isOn ? 'on' : 'off'}">${isOn ? 'RB4 ON' : 'RB5 OFF'}</span>
+                <span class="motor-badge ${isOn ? 'on' : 'off'}">${isOn ? 'RB4 ON' : (hwOnline ? 'RB5 OFF' : 'OFFLINE')}</span>
                 <button
                   onclick="controlMotor('${escapeHtml(d.deviceId)}', 'TOGGLE')"
                   style="background:${isOn ? '#C62828' : '#2E7D32'};color:#fff;border:none;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;"
@@ -2535,7 +2536,7 @@
                   </div>
                 </div>
                 <span class="motor-badge master-status">
-                  ● ${escapeHtml(d.status || 'READY')}
+                  ● ${escapeHtml(d.status || 'OFFLINE')}
                 </span>
               </div>
 
@@ -2550,7 +2551,7 @@
                 </div>
                 <div class="telemetry-box">
                   <div class="telemetry-label">LoRa Signal (RSSI / SNR)</div>
-                  <div class="telemetry-val">${escapeHtml(d.loraRssi ?? -67)} dBm / ${escapeHtml(d.loraSnr ?? 9.5)} dB</div>
+                  <div class="telemetry-val">${escapeHtml(d.loraRssi ?? 0)} dBm / ${escapeHtml(d.loraSnr ?? 0)} dB</div>
                 </div>
                 <div class="telemetry-box">
                   <div class="telemetry-label">UART1 Bridge</div>
@@ -2561,8 +2562,8 @@
                   <div class="telemetry-val">${linkedSlaves.length} Slave(s)</div>
                 </div>
                 <div class="telemetry-box">
-                  <div class="telemetry-label">Last Updated</div>
-                  <div class="telemetry-val">${d.lastUpdated ? new Date(d.lastUpdated).toLocaleTimeString() : '-'}</div>
+                  <div class="telemetry-label">Last Master Poll</div>
+                  <div class="telemetry-val">${d.lastMasterPollAt ? new Date(d.lastMasterPollAt).toLocaleTimeString() : 'Offline'}</div>
                 </div>
               </div>
 
@@ -2592,6 +2593,7 @@
         }
 
         const isOn = d.motorState === 'ON';
+        const hwOnline = Boolean(d.hardwareOnline);
         const masterObj = d.masterId ? state.devices.find((m) => m.role === 'MASTER' && m.deviceId === d.masterId) : null;
         const masterLabel = d.masterId
           ? `Linked Master: ${escapeHtml(d.masterId)}${masterObj ? ` (${escapeHtml(masterObj.name)})` : ''}`
@@ -2602,7 +2604,7 @@
           <div class="motor-device-card slave-card">
             <div class="motor-header">
               <div>
-                <span class="role-tag slave">PIC18F25K22 SLAVE (28-PIN SPDIP • ADDR #${escapeHtml(d.slaveAddress || '1')} • ID '${escapeHtml(d.deviceIdChar || 'C')}')</span>
+                <span class="role-tag slave">PIC18F25K22 SLAVE (28-PIN SPDIP • ADDR #${escapeHtml(d.slaveAddress || '1')} • ID '${escapeHtml(d.deviceIdChar || 'C')}' • ${hwOnline ? 'HARDWARE ONLINE' : 'POWER OFF / OFFLINE'})</span>
                 <div style="font-size:16px;font-weight:700;color:var(--text-primary);">${escapeHtml(d.name)}</div>
                 <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">
                   Slave ID: <strong>${escapeHtml(d.deviceId)}</strong> • ${escapeHtml(d.hp)} • 20 MHz Crystal (Pins 9/10)
@@ -2612,7 +2614,7 @@
                 </div>
               </div>
               <span class="motor-badge ${isOn ? 'on' : 'off'}">
-                ${isOn ? '● MOTOR ON' : '○ MOTOR OFF'}
+                ${isOn ? '● MOTOR ON' : (hwOnline ? '○ MOTOR OFF' : '○ POWER OFF')}
               </span>
             </div>
 
@@ -2620,15 +2622,15 @@
             <div class="telemetry-grid">
               <div class="telemetry-box" style="border-top:3px solid #C62828;">
                 <div class="telemetry-label">R-Phase Voltage (Pin 2 AN0)</div>
-                <div class="telemetry-val" style="color:#C62828;">${escapeHtml(d.phaseVoltage?.r ?? 415)} V <span style="font-size:10px;color:var(--text-secondary);font-weight:500;">(Cal ${escapeHtml(d.calibrationVoltage?.r ?? 415)}V)</span></div>
+                <div class="telemetry-val" style="color:#C62828;">${escapeHtml(d.phaseVoltage?.r ?? 0)} V <span style="font-size:10px;color:var(--text-secondary);font-weight:500;">(Cal ${escapeHtml(d.calibrationVoltage?.r ?? 415)}V)</span></div>
               </div>
               <div class="telemetry-box" style="border-top:3px solid #F57F17;">
                 <div class="telemetry-label">Y-Phase Voltage (Pin 3 AN1)</div>
-                <div class="telemetry-val" style="color:#E65100;">${escapeHtml(d.phaseVoltage?.y ?? 413)} V <span style="font-size:10px;color:var(--text-secondary);font-weight:500;">(Cal ${escapeHtml(d.calibrationVoltage?.y ?? 415)}V)</span></div>
+                <div class="telemetry-val" style="color:#E65100;">${escapeHtml(d.phaseVoltage?.y ?? 0)} V <span style="font-size:10px;color:var(--text-secondary);font-weight:500;">(Cal ${escapeHtml(d.calibrationVoltage?.y ?? 415)}V)</span></div>
               </div>
               <div class="telemetry-box" style="border-top:3px solid #1565C0;">
                 <div class="telemetry-label">B-Phase Voltage (Pin 4 AN2)</div>
-                <div class="telemetry-val" style="color:#1565C0;">${escapeHtml(d.phaseVoltage?.b ?? 416)} V <span style="font-size:10px;color:var(--text-secondary);font-weight:500;">(Cal ${escapeHtml(d.calibrationVoltage?.b ?? 415)}V)</span></div>
+                <div class="telemetry-val" style="color:#1565C0;">${escapeHtml(d.phaseVoltage?.b ?? 0)} V <span style="font-size:10px;color:var(--text-secondary);font-weight:500;">(Cal ${escapeHtml(d.calibrationVoltage?.b ?? 415)}V)</span></div>
               </div>
               <div class="telemetry-box">
                 <div class="telemetry-label">CT1 / CT2 / CT3 (AN14,4,3)</div>
@@ -2640,7 +2642,7 @@
               </div>
               <div class="telemetry-box">
                 <div class="telemetry-label">Water Flow &amp; LoRa Signal</div>
-                <div class="telemetry-val">${escapeHtml(d.waterFlowLpm ?? 0)} LPM • ${escapeHtml(d.loraRssi ?? -67)} dBm</div>
+                <div class="telemetry-val">${escapeHtml(d.waterFlowLpm ?? 0)} LPM • ${escapeHtml(d.loraRssi ?? 0)} dBm</div>
               </div>
               <div class="telemetry-box">
                 <div class="telemetry-label">Dry-Run / Overload / Delay [C#]</div>
@@ -2648,8 +2650,8 @@
               </div>
               <div class="telemetry-box">
                 <div class="telemetry-label">3-Phase Protection Status</div>
-                <div class="telemetry-val" style="color:${d.faultStatus === 'NORMAL' ? '#2E7D32' : '#C62828'};">
-                  ${escapeHtml(d.faultStatus || 'NORMAL')} ${(d.phaseVoltage?.r >= 180 && d.phaseVoltage?.y >= 180 && d.phaseVoltage?.b >= 180) ? '• RYB OK' : ''}
+                <div class="telemetry-val" style="color:${(hwOnline && d.faultStatus === 'NORMAL') ? '#2E7D32' : '#C62828'};">
+                  ${hwOnline ? escapeHtml(d.faultStatus || 'NORMAL') : 'NO POWER / OFFLINE'} ${(hwOnline && d.phaseVoltage?.r >= 180 && d.phaseVoltage?.y >= 180 && d.phaseVoltage?.b >= 180) ? '• RYB OK' : ''}
                 </div>
               </div>
               <div class="telemetry-box">

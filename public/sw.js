@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smart-lora-motor-v2';
+const CACHE_NAME = 'smart-lora-motor-v3';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

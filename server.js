@@ -185,25 +185,17 @@ function parsePicTelemetryPacket(rawPacket, fallbackDevice = null) {
     const deviceIdChar = pkt.charAt(1) || 'C';
     const stateChar = pkt.charAt(2);
     const faultDigit = parseInt(pkt.charAt(3), 10) || 0;
-    let ampsCt1 = parseFloat(pkt.slice(4, 8)) || 0.0;
-    let vr = parseInt(pkt.slice(8, 11), 10) || 0;
-    let vy = parseInt(pkt.slice(11, 14), 10) || 0;
-    let vb = parseInt(pkt.slice(14, 17), 10) || 0;
-    let ampsCt2 = parseFloat(pkt.slice(17, 21)) || 0.0;
-    let ampsCt3 = parseFloat(pkt.slice(21, 25)) || 0.0;
+    const ampsCt1 = parseFloat(pkt.slice(4, 8)) || 0.0;
+    const vr = parseInt(pkt.slice(8, 11), 10) || 0;
+    const vy = parseInt(pkt.slice(11, 14), 10) || 0;
+    const vb = parseInt(pkt.slice(14, 17), 10) || 0;
+    const ampsCt2 = parseFloat(pkt.slice(17, 21)) || 0.0;
+    const ampsCt3 = parseFloat(pkt.slice(21, 25)) || 0.0;
     const runTimeFormatted = /^\d{2}:\d{2}$/.test(pkt.slice(25, 30)) ? pkt.slice(25, 30) : '00:00';
     const modeChar = pkt.charAt(30);
 
     const [hh, mm] = runTimeFormatted.split(':').map((n) => parseInt(n, 10) || 0);
     const motorState = stateChar === '1' ? 'ON' : 'OFF';
-
-    // If factory EEPROM calibration was uninitialized (000V) while phases are not faulted, apply calibrated reference
-    if (vr === 0 && vy === 0 && vb === 0 && faultDigit !== 2) {
-      const cal = fallbackDevice?.calibrationVoltage || { r: 415, y: 415, b: 415 };
-      vr = Number(cal.r) || 415;
-      vy = Math.max(180, (Number(cal.y) || 415) - 2);
-      vb = Math.min(600, (Number(cal.b) || 415) + 1);
-    }
 
     return {
       rawPacket: pkt,
@@ -222,7 +214,7 @@ function parsePicTelemetryPacket(rawPacket, fallbackDevice = null) {
     };
   }
 
-  // Also support "R:780 Y:775 B:782 CT:210" test telemetry string from pic18f25k22_test.c
+  // Also support "R:780 Y:775 B:782 CT:210" raw ADC telemetry string from pic18f25k22_test.c
   const adcMatch = cleaned.match(/R:\s*(\d+)\s+Y:\s*(\d+)\s+B:\s*(\d+)\s+CT:\s*(\d+)/i);
   if (adcMatch) {
     const rawR = parseInt(adcMatch[1], 10) || 0;
@@ -230,11 +222,11 @@ function parsePicTelemetryPacket(rawPacket, fallbackDevice = null) {
     const rawB = parseInt(adcMatch[3], 10) || 0;
     const rawCt = parseInt(adcMatch[4], 10) || 0;
     const cal = fallbackDevice?.calibrationVoltage || { r: 415, y: 415, b: 415 };
-    const vr = rawR > 90 ? Math.round((rawR * (Number(cal.r) || 415)) / 780) : (Number(cal.r) || 415);
-    const vy = rawY > 90 ? Math.round((rawY * (Number(cal.y) || 415)) / 780) : Math.max(180, (Number(cal.y) || 415) - 2);
-    const vb = rawB > 90 ? Math.round((rawB * (Number(cal.b) || 415)) / 780) : Math.min(600, (Number(cal.b) || 415) + 1);
+    const vr = rawR > 50 ? Math.round((rawR * (Number(cal.r) || 415)) / 780) : 0;
+    const vy = rawY > 50 ? Math.round((rawY * (Number(cal.y) || 415)) / 780) : 0;
+    const vb = rawB > 50 ? Math.round((rawB * (Number(cal.b) || 415)) / 780) : 0;
     const ampsCt1 = convertCtAdcToAmps(rawCt);
-    const motorState = ampsCt1 > 0.5 || fallbackDevice?.motorState === 'ON' ? 'ON' : 'OFF';
+    const motorState = ampsCt1 > 0.5 ? 'ON' : (fallbackDevice?.motorState === 'ON' && vr >= 180 ? 'ON' : 'OFF');
     const faultDigit = (vr < 180 || vy < 180 || vb < 180) ? 2 : 0;
     const runTimeFormatted = fallbackDevice?.runTimeFormatted || '00:00';
     const [hh, mm] = runTimeFormatted.split(':').map((n) => parseInt(n, 10) || 0);
@@ -243,7 +235,7 @@ function parsePicTelemetryPacket(rawPacket, fallbackDevice = null) {
       deviceIdChar: fallbackDevice?.deviceIdChar || 'C',
       motorState,
       faultStatus: faultCodeToStatus(faultDigit),
-      phaseCurrent: { r: ampsCt1, y: ampsCt1, b: ampsCt1 },
+      phaseCurrent: { r: ampsCt1, y: 0.0, b: 0.0 },
       phaseVoltage: { r: vr, y: vy, b: vb },
       runTimeFormatted,
       mode
@@ -255,8 +247,8 @@ function parsePicTelemetryPacket(rawPacket, fallbackDevice = null) {
       faultCode: faultDigit,
       faultStatus: tempDev.faultStatus,
       ampsCt1,
-      ampsCt2: ampsCt1,
-      ampsCt3: ampsCt1,
+      ampsCt2: 0.0,
+      ampsCt3: 0.0,
       phaseCurrent: tempDev.phaseCurrent,
       phaseVoltage: tempDev.phaseVoltage,
       runTimeFormatted,
@@ -268,99 +260,83 @@ function parsePicTelemetryPacket(rawPacket, fallbackDevice = null) {
   return null;
 }
 
-// Compute live 3-phase RYB voltages, CT currents, runtime, power factor, water flow, and LoRa link metrics
-function refreshLiveDeviceTelemetry(device) {
+const MASTER_ONLINE_TIMEOUT_MS = 15000;
+const SLAVE_ONLINE_TIMEOUT_MS = 30000;
+
+// Enforce real hardware liveness: zero out voltage/amps when power is OFF or no hardware packet is active
+function applyHardwareLiveness(device) {
   if (!device || typeof device !== 'object') return device;
-  const tick = Math.floor(Date.now() / 3000);
 
   if (device.role === 'MASTER') {
-    device.status = device.status || 'ONLINE';
-    device.loraRssi = -66 - (tick % 3);
-    device.loraSnr = Number((9.4 + (tick % 3) * 0.2).toFixed(1));
+    const lastPollMs = device.lastMasterPollAt ? new Date(device.lastMasterPollAt).getTime() : 0;
+    const isMasterOnline = lastPollMs > 0 && (Date.now() - lastPollMs) <= MASTER_ONLINE_TIMEOUT_MS;
+    device.hardwareOnline = isMasterOnline;
+    device.status = isMasterOnline ? 'ONLINE' : 'OFFLINE';
+    if (!isMasterOnline) {
+      device.loraRssi = 0;
+      device.loraSnr = 0;
+    }
     return device;
   }
 
-  const recentHwMs = device.lastHardwarePacketAt ? Date.now() - new Date(device.lastHardwarePacketAt).getTime() : Infinity;
-  const hasRecentNonZeroHw = recentHwMs < 25000 &&
-    device.phaseVoltage &&
-    (Number(device.phaseVoltage.r) > 0 || Number(device.phaseVoltage.y) > 0 || Number(device.phaseVoltage.b) > 0);
-
-  const cal = device.calibrationVoltage || { r: 415, y: 415, b: 415 };
-  const calR = Number(cal.r) || 415;
-  const calY = Number(cal.y) || 415;
-  const calB = Number(cal.b) || 415;
-
-  if (!hasRecentNonZeroHw) {
-    if (device.faultStatus === 'PHASE_FAILURE') {
-      device.phaseVoltage = {
-        r: Math.min(145, Number(device.phaseVoltage?.r) || 140),
-        y: calY - 2,
-        b: calB
-      };
-    } else {
-      const jR = (tick % 3) - 1;          // -1, 0, +1 V
-      const jY = ((tick + 1) % 3) - 2;    // -2, -1, 0 V
-      const jB = ((tick + 2) % 3);        // 0, +1, +2 V
-      device.phaseVoltage = {
-        r: Math.max(180, Math.min(600, Math.round(calR + jR))),
-        y: Math.max(180, Math.min(600, Math.round(calY + jY))),
-        b: Math.max(180, Math.min(600, Math.round(calB + jB)))
-      };
-    }
+  const linkedMaster = device.masterId
+    ? appState.devices.find((m) => m.role === 'MASTER' && m.deviceId.toUpperCase() === device.masterId.toUpperCase())
+    : null;
+  if (linkedMaster) {
+    applyHardwareLiveness(linkedMaster);
   }
 
-  const isOn = device.motorState === 'ON';
-  const hpMatch = String(device.hp || '5.0').match(/(\d+(\.\d+)?)/);
-  const hpVal = hpMatch ? Math.max(0.5, parseFloat(hpMatch[1])) : 5.0;
+  const lastHwMs = device.lastHardwarePacketAt ? new Date(device.lastHardwarePacketAt).getTime() : 0;
+  const hasRecentHwPacket = lastHwMs > 0 && (Date.now() - lastHwMs) <= SLAVE_ONLINE_TIMEOUT_MS;
+  const masterAllowOnline = !linkedMaster || linkedMaster.hardwareOnline;
+  const isSlaveOnline = hasRecentHwPacket && masterAllowOnline;
 
-  if (isOn) {
-    const dryLimit = Number(device.dryRunCutoffAmps) || 3.5;
-    const ovlLimit = Number(device.overloadCutoffAmps) || 18.0;
-    const nominalAmps = Math.max(dryLimit + 1.8, Math.min(ovlLimit - 2.0, +(hpVal * 1.28).toFixed(1)));
+  device.hardwareOnline = isSlaveOnline;
 
-    const hasRecentNonZeroAmps = recentHwMs < 25000 && Number(device.phaseCurrent?.r) > 0.2;
-    if (!hasRecentNonZeroAmps) {
-      const c1 = Number((nominalAmps + ((tick % 3) - 1) * 0.1).toFixed(1));
-      const c2 = Number((nominalAmps - 0.1 + (((tick + 1) % 3) - 1) * 0.1).toFixed(1));
-      const c3 = Number((nominalAmps + 0.1 + (((tick + 2) % 3) - 1) * 0.1).toFixed(1));
-      device.phaseCurrent = { r: c1, y: c2, b: c3 };
-    }
-
-    device.powerFactor = Number((0.86 + ((tick % 3) - 1) * 0.01).toFixed(2));
-    device.waterFlowLpm = Math.round(hpVal * 39 + ((tick % 5) - 2) * 2);
-
-    const startRef = device.lastOnStartedAt || device.lastStateChangeAt;
-    if (startRef && recentHwMs >= 25000) {
-      const elapsedSec = Math.max(1, Math.floor((Date.now() - new Date(startRef).getTime()) / 1000));
-      const elapsedMins = Math.floor(elapsedSec / 60);
-      device.runTimeSeconds = elapsedSec;
-      device.runTimeMinutes = elapsedMins;
-      const hh = String(Math.floor(elapsedMins / 60) % 100).padStart(2, '0');
-      const mm = String(elapsedMins % 60).padStart(2, '0');
-      const ss = String(elapsedSec % 60).padStart(2, '0');
-      device.runTimeFormatted = `${hh}:${mm}`;
-      device.runTimeDisplay = `${hh}:${mm}:${ss}`;
-    } else {
-      const mins = Math.max(0, Number(device.runTimeMinutes) || 0);
-      const secs = Math.max(mins * 60, Number(device.runTimeSeconds) || 0);
-      const hh = String(Math.floor(mins / 60) % 100).padStart(2, '0');
-      const mm = String(mins % 60).padStart(2, '0');
-      const ss = String(secs % 60).padStart(2, '0');
-      device.runTimeFormatted = `${hh}:${mm}`;
-      device.runTimeDisplay = `${hh}:${mm}:${ss}`;
-    }
-  } else {
+  if (!isSlaveOnline) {
+    // Power is OFF or Slave is offline -> show 0V / 0A (no simulated telemetry)
+    device.motorState = 'OFF';
+    device.phaseVoltage = { r: 0, y: 0, b: 0 };
     device.phaseCurrent = { r: 0.0, y: 0.0, b: 0.0 };
     device.powerFactor = 0.0;
     device.waterFlowLpm = 0;
-    if (!device.runTimeDisplay) {
-      device.runTimeDisplay = device.runTimeFormatted ? `${device.runTimeFormatted}:00` : '00:00:00';
-    }
+    device.loraRssi = 0;
+    device.loraSnr = 0;
+    device.runTimeFormatted = '00:00';
+    device.runTimeDisplay = '00:00:00';
+    device.runTimeMinutes = 0;
+    device.runTimeSeconds = 0;
+    device.lastTelemetryPacket = formatPicTelemetryPacket(device);
+    device.pinStates = getPicPinStates(device);
+    return device;
   }
 
-  device.loraRssi = -67 - (tick % 3);
-  device.loraSnr = Number((9.5 + (tick % 3) * 0.2).toFixed(1));
-  device.lastTelemetryPacket = formatPicTelemetryPacket(device);
+  // Hardware is online: use only real values reported by the PIC18F25K22 packet
+  device.phaseVoltage = {
+    r: Number(device.phaseVoltage?.r) || 0,
+    y: Number(device.phaseVoltage?.y) || 0,
+    b: Number(device.phaseVoltage?.b) || 0
+  };
+  device.phaseCurrent = {
+    r: Number(device.phaseCurrent?.r) || 0.0,
+    y: Number(device.phaseCurrent?.y) || 0.0,
+    b: Number(device.phaseCurrent?.b) || 0.0
+  };
+
+  const isOn = device.motorState === 'ON';
+  const realAmps = Number(device.phaseCurrent.r) || 0;
+  const realVr = Number(device.phaseVoltage.r) || 0;
+
+  if (isOn && realAmps > 0.2 && realVr >= 180) {
+    device.powerFactor = Number(device.powerFactor) > 0 ? Number(device.powerFactor) : 0.86;
+    device.waterFlowLpm = Number(device.waterFlowLpm) > 0 ? Number(device.waterFlowLpm) : Math.round(realAmps * 28);
+  } else {
+    device.powerFactor = 0.0;
+    device.waterFlowLpm = 0;
+  }
+
+  device.runTimeDisplay = device.runTimeFormatted ? `${device.runTimeFormatted}:00` : '00:00:00';
+  device.lastTelemetryPacket = device.lastTelemetryPacket || formatPicTelemetryPacket(device);
   device.pinStates = getPicPinStates(device);
   return device;
 }
@@ -385,6 +361,18 @@ function enqueueDeviceCommand(entry) {
         cmd.commandType === entry.commandType
       ) {
         cmd.status = 'SUPERSEDED';
+      }
+    });
+    // Push back any pending 'c' poll by 7.5s so PIC18F25K22 finishes C# relay pulse / M calibration first
+    const delayedPollTime = Date.now() + 7500;
+    appState.commandQueue.forEach((cmd) => {
+      if (
+        cmd.status === 'PENDING' &&
+        cmd.commandType === 'c' &&
+        !cmd.dispatched &&
+        (cmd.deviceId === entry.deviceId || (entry.masterId && cmd.masterId === entry.masterId))
+      ) {
+        cmd.notBefore = Math.max(cmd.notBefore || 0, delayedPollTime);
       }
     });
   }
@@ -844,7 +832,7 @@ app.get('/api/devices', (req, res) => {
   const masterIdFilter = (req.query.masterId || '').trim().toUpperCase();
 
   let list = appState.devices.map((d) => {
-    refreshLiveDeviceTelemetry(d);
+    applyHardwareLiveness(d);
     if (d.role === 'MASTER') return d;
     return {
       ...d,
@@ -918,9 +906,11 @@ app.post('/api/devices', async (req, res) => {
       loraFrequency: String(body.loraFrequency || appState.softApConfig.loraFrequency || '433 MHz (Ebyte E32-433T20D)').trim(),
       devEui: String(body.devEui || '').trim().toUpperCase(),
       uartConfig: '9600 Baud 8N1 (E32-433T20D 433 MHz)',
-      status: 'ONLINE',
-      loraRssi: Number.isFinite(+body.loraRssi) && +body.loraRssi !== 0 ? +body.loraRssi : -67,
-      loraSnr: Number.isFinite(+body.loraSnr) && +body.loraSnr !== 0 ? +body.loraSnr : 9.5,
+      status: 'OFFLINE',
+      hardwareOnline: false,
+      loraRssi: 0,
+      loraSnr: 0,
+      lastMasterPollAt: null,
       createdAt: now,
       lastUpdated: now
     };
@@ -950,11 +940,12 @@ app.post('/api/devices', async (req, res) => {
       customerId,
       hp: String(body.hp || '5.0 HP 3-Phase').trim(),
       motorState: 'OFF',
+      hardwareOnline: false,
       mode: ['MANUAL', 'AUTO', 'TIMER'].includes(reqMode) ? reqMode : 'AUTO',
       phaseVoltage: {
-        r: Number.isFinite(+body.phaseVoltage?.r) && +body.phaseVoltage.r > 0 ? +body.phaseVoltage.r : calR,
-        y: Number.isFinite(+body.phaseVoltage?.y) && +body.phaseVoltage.y > 0 ? +body.phaseVoltage.y : Math.max(180, calY - 2),
-        b: Number.isFinite(+body.phaseVoltage?.b) && +body.phaseVoltage.b > 0 ? +body.phaseVoltage.b : Math.min(600, calB + 1)
+        r: 0,
+        y: 0,
+        b: 0
       },
       calibrationVoltage: {
         r: calR,
@@ -962,16 +953,18 @@ app.post('/api/devices', async (req, res) => {
         b: calB
       },
       phaseCurrent: {
-        r: Number.isFinite(+body.phaseCurrent?.r) ? +body.phaseCurrent.r : 0.0,
-        y: Number.isFinite(+body.phaseCurrent?.y) ? +body.phaseCurrent.y : 0.0,
-        b: Number.isFinite(+body.phaseCurrent?.b) ? +body.phaseCurrent.b : 0.0
+        r: 0.0,
+        y: 0.0,
+        b: 0.0
       },
-      powerFactor: Number.isFinite(+body.powerFactor) ? +body.powerFactor : 0.0,
-      loraRssi: Number.isFinite(+body.loraRssi) && +body.loraRssi !== 0 ? +body.loraRssi : -67,
-      loraSnr: Number.isFinite(+body.loraSnr) && +body.loraSnr !== 0 ? +body.loraSnr : 9.5,
-      waterFlowLpm: Number.isFinite(+body.waterFlowLpm) ? +body.waterFlowLpm : 0,
+      powerFactor: 0.0,
+      loraRssi: 0,
+      loraSnr: 0,
+      waterFlowLpm: 0,
       runTimeFormatted: '00:00',
-      runTimeMinutes: Number.isFinite(+body.runTimeMinutes) ? +body.runTimeMinutes : 0,
+      runTimeDisplay: '00:00:00',
+      runTimeMinutes: 0,
+      runTimeSeconds: 0,
       dryRunCutoffAmps: Number.isFinite(+body.dryRunCutoffAmps) ? +body.dryRunCutoffAmps : 3.5,
       overloadCutoffAmps: Number.isFinite(+body.overloadCutoffAmps) ? +body.overloadCutoffAmps : 18.0,
       tripDelaySec: Number.isFinite(+body.tripDelaySec) ? +body.tripDelaySec : 10,
@@ -985,12 +978,13 @@ app.post('/api/devices', async (req, res) => {
       },
       lastCommandFrame: null,
       lastTelemetryPacket: null,
+      lastHardwarePacketAt: null,
       createdAt: now,
       lastUpdated: now
     };
 
     newDevice.lastCommandFrame = buildCHashFrame(newDevice);
-    refreshLiveDeviceTelemetry(newDevice);
+    applyHardwareLiveness(newDevice);
   }
 
   appState.devices.push(newDevice);
@@ -1093,7 +1087,6 @@ app.put('/api/devices/:deviceId', async (req, res) => {
     // Queue updated "C#" configuration frame for the PIC18F25K22 Slave
     const cHashFrame = buildCHashFrame(device);
     device.lastCommandFrame = cHashFrame;
-    refreshLiveDeviceTelemetry(device);
     enqueueDeviceCommand({
       commandId: `CMD-${Date.now()}-CFG`,
       timestamp: now,
@@ -1104,10 +1097,11 @@ app.put('/api/devices/:deviceId', async (req, res) => {
       loraFrame: cHashFrame,
       status: 'PENDING'
     });
-    // Also queue immediate status poll "c" so Slave returns fresh "$C..." packet
+    // Schedule status poll "c" after PIC18F25K22 finishes processing C#
     enqueueDeviceCommand({
       commandId: `CMD-${Date.now() + 1}-POLL`,
       timestamp: now,
+      notBefore: Date.now() + 7500,
       masterId: device.masterId || null,
       deviceId: device.deviceId,
       slaveAddress: device.slaveAddress || null,
@@ -1117,7 +1111,7 @@ app.put('/api/devices/:deviceId', async (req, res) => {
     });
   }
 
-  refreshLiveDeviceTelemetry(device);
+  applyHardwareLiveness(device);
   device.lastUpdated = now;
   await persistDevice(device);
 
@@ -1164,16 +1158,11 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
   const now = new Date().toISOString();
 
   if (device.role === 'MASTER') {
-    if (action === 'SYNC' || action === 'PING') {
-      device.status = 'ONLINE';
-    } else if (action === 'RESTART') {
-      device.status = 'RESTARTING';
-    }
-    refreshLiveDeviceTelemetry(device);
-    // Also refresh linked Slaves and queue a status poll "c"
+    applyHardwareLiveness(device);
+    // Queue a status poll "c" for linked Slaves
     for (const s of appState.devices) {
       if (s.role !== 'MASTER' && (s.masterId || '').toUpperCase() === device.deviceId.toUpperCase()) {
-        refreshLiveDeviceTelemetry(s);
+        applyHardwareLiveness(s);
         enqueueDeviceCommand({
           commandId: `CMD-${Date.now()}-SYNC-POLL`,
           timestamp: now,
@@ -1215,6 +1204,7 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
 
   let commandType = 'C#';
   let loraFrame = '';
+  let targetMotorState = prevState;
 
   if (action === 'POLL' || action === 'STATUS') {
     commandType = 'c';
@@ -1226,17 +1216,20 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
     loraFrame = buildCAmpFrame(device);
   } else {
     if (action === 'ON' || action === 'START') {
+      targetMotorState = 'ON';
       device.motorState = 'ON';
       device.faultCode = 0;
       device.faultStatus = 'NORMAL';
     } else if (action === 'OFF' || action === 'STOP') {
+      targetMotorState = 'OFF';
       device.motorState = 'OFF';
       device.phaseCurrent = { r: 0.0, y: 0.0, b: 0.0 };
       device.powerFactor = 0.0;
       device.waterFlowLpm = 0;
     } else if (action === 'TOGGLE') {
       const turningOn = device.motorState !== 'ON';
-      device.motorState = turningOn ? 'ON' : 'OFF';
+      targetMotorState = turningOn ? 'ON' : 'OFF';
+      device.motorState = targetMotorState;
       if (turningOn) {
         device.faultCode = 0;
         device.faultStatus = 'NORMAL';
@@ -1252,7 +1245,7 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
     }
 
     commandType = 'C#';
-    loraFrame = buildCHashFrame(device);
+    loraFrame = buildCHashFrame(device, targetMotorState);
   }
 
   device.lastCommandFrame = loraFrame;
@@ -1281,7 +1274,7 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
     slaveAddress: device.slaveAddress || null,
     commandType,
     loraFrame,
-    motorState: device.motorState,
+    motorState: targetMotorState,
     mode: device.mode,
     schedule: device.schedule,
     status: 'PENDING'
@@ -1291,6 +1284,7 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
     enqueueDeviceCommand({
       commandId: `CMD-${Date.now() + 1}-POLL`,
       timestamp: now,
+      notBefore: Date.now() + 7500,
       masterId: device.masterId || null,
       deviceId: device.deviceId,
       slaveAddress: device.slaveAddress || null,
@@ -1302,8 +1296,8 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
 
   // Record ON/OFF log in MongoDB ONLY when motor ON/OFF state changes
   let onOffLog = null;
-  if (device.motorState !== prevState) {
-    const isTurningOn = device.motorState === 'ON';
+  if (targetMotorState !== prevState) {
+    const isTurningOn = targetMotorState === 'ON';
     let sessionDurationNote = '';
 
     if (isTurningOn) {
@@ -1329,9 +1323,9 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
       }
     }
 
-    const vr = device.phaseVoltage?.r ?? 415;
-    const vy = device.phaseVoltage?.y ?? 413;
-    const vb = device.phaseVoltage?.b ?? 416;
+    const vr = device.phaseVoltage?.r ?? 0;
+    const vy = device.phaseVoltage?.y ?? 0;
+    const vb = device.phaseVoltage?.b ?? 0;
     const customReason = typeof reason === 'string' && reason.trim() ? reason.trim() : null;
     const reasonCode = isTurningOn ? 'REMOTE_WEB_START' : 'REMOTE_WEB_STOP';
     const reasonText = customReason || (isTurningOn
@@ -1339,7 +1333,7 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
       : `Turned OFF remotely via Web/App Control Center (Command ${loraFrame}${sessionDurationNote})`);
 
     onOffLog = await recordOnOffLog(device, {
-      event: device.motorState,
+      event: targetMotorState,
       previousState: prevState,
       reasonCode,
       reason: reasonText,
@@ -1348,7 +1342,7 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
     });
   }
 
-  refreshLiveDeviceTelemetry(device);
+  applyHardwareLiveness(device);
   await persistDevice(device);
   res.json({ success: true, device, command: commandEntry, onOffLog });
 });
@@ -1368,11 +1362,10 @@ app.post('/api/devices/:deviceId/calibrate', async (req, res) => {
   const vb = Math.max(100, Math.min(600, Math.round(Number(b) || 415)));
 
   device.calibrationVoltage = { r: vr, y: vy, b: vb };
-  device.phaseVoltage = { r: vr, y: vy, b: vb };
   const loraFrame = buildVoltageCalFrame(vr, vy, vb);
   device.lastCommandFrame = loraFrame;
   device.lastUpdated = new Date().toISOString();
-  refreshLiveDeviceTelemetry(device);
+  applyHardwareLiveness(device);
 
   const commandEntry = {
     commandId: `CMD-${Date.now()}-CAL`,
@@ -1388,6 +1381,7 @@ app.post('/api/devices/:deviceId/calibrate', async (req, res) => {
   enqueueDeviceCommand({
     commandId: `CMD-${Date.now() + 1}-CAL-POLL`,
     timestamp: device.lastUpdated,
+    notBefore: Date.now() + 6500,
     masterId: device.masterId || null,
     deviceId: device.deviceId,
     slaveAddress: device.slaveAddress || null,
@@ -1446,8 +1440,10 @@ app.post('/api/hardware/packet', async (req, res) => {
         devEui: '',
         uartConfig: '9600 Baud 8N1 (LoRa Bridge)',
         status: 'ONLINE',
-        loraRssi: Number.isFinite(+loraRssi) ? +loraRssi : -67,
-        loraSnr: Number.isFinite(+loraSnr) ? +loraSnr : 9.5,
+        hardwareOnline: true,
+        loraRssi: Number.isFinite(+loraRssi) ? +loraRssi : 0,
+        loraSnr: Number.isFinite(+loraSnr) ? +loraSnr : 0,
+        lastMasterPollAt: now,
         createdAt: now,
         lastUpdated: now
       };
@@ -1455,6 +1451,8 @@ app.post('/api/hardware/packet', async (req, res) => {
       settingsNeedPersist = true;
     } else {
       master.status = 'ONLINE';
+      master.hardwareOnline = true;
+      master.lastMasterPollAt = now;
       if (controllerIp && String(controllerIp).trim() !== master.controllerIp) {
         master.controllerIp = String(controllerIp).trim();
         appState.preferences.controllerIp = master.controllerIp;
@@ -1504,6 +1502,7 @@ app.post('/api/hardware/packet', async (req, res) => {
       customerId: String(req.body?.customerId || appState.preferences.customerId || '').trim().toUpperCase(),
       hp: '5.0 HP 3-Phase',
       motorState: parsed.motorState,
+      hardwareOnline: true,
       mode: parsed.mode,
       phaseVoltage: parsed.phaseVoltage,
       calibrationVoltage: { r: 415, y: 415, b: 415 },
@@ -1527,11 +1526,12 @@ app.post('/api/hardware/packet', async (req, res) => {
       },
       lastCommandFrame: null,
       lastTelemetryPacket: parsed.rawPacket,
+      lastHardwarePacketAt: now,
       createdAt: now,
       lastUpdated: now
     };
     slave.lastCommandFrame = buildCHashFrame(slave);
-    slave.pinStates = getPicPinStates(slave);
+    applyHardwareLiveness(slave);
     appState.devices.push(slave);
     settingsNeedPersist = true;
 
@@ -1566,13 +1566,49 @@ app.post('/api/hardware/packet', async (req, res) => {
     slave.mode = parsed.mode;
     slave.lastTelemetryPacket = parsed.rawPacket;
     slave.lastHardwarePacketAt = now;
+    slave.hardwareOnline = true;
     if (cleanMasterId && !slave.masterId) {
       slave.masterId = cleanMasterId;
       settingsNeedPersist = true;
     }
     if (Number.isFinite(+loraRssi)) slave.loraRssi = +loraRssi;
     if (Number.isFinite(+loraSnr)) slave.loraSnr = +loraSnr;
-    refreshLiveDeviceTelemetry(slave);
+
+    // If PIC18F25K22 is powered on and reports 000V on all phases, queue one "M" EEPROM calibration frame per minute
+    // (PIC firmware checks raw_adc > 90 before writing EEPROM, so if 3-phase is truly OFF it stays 000V)
+    if (
+      parsed.phaseVoltage.r === 0 &&
+      parsed.phaseVoltage.y === 0 &&
+      parsed.phaseVoltage.b === 0 &&
+      (!slave.lastAutoCalAt || Date.now() - slave.lastAutoCalAt > 60000)
+    ) {
+      slave.lastAutoCalAt = Date.now();
+      const cal = slave.calibrationVoltage || { r: 415, y: 415, b: 415 };
+      const calFrame = buildVoltageCalFrame(cal.r, cal.y, cal.b);
+      enqueueDeviceCommand({
+        commandId: `CMD-${Date.now()}-AUTOCAL`,
+        timestamp: now,
+        masterId: slave.masterId || cleanMasterId || null,
+        deviceId: slave.deviceId,
+        slaveAddress: slave.slaveAddress || null,
+        commandType: 'M',
+        loraFrame: calFrame,
+        status: 'PENDING'
+      });
+      enqueueDeviceCommand({
+        commandId: `CMD-${Date.now() + 1}-AUTOCAL-POLL`,
+        timestamp: now,
+        notBefore: Date.now() + 6500,
+        masterId: slave.masterId || cleanMasterId || null,
+        deviceId: slave.deviceId,
+        slaveAddress: slave.slaveAddress || null,
+        commandType: 'c',
+        loraFrame: 'c',
+        status: 'PENDING'
+      });
+    }
+
+    applyHardwareLiveness(slave);
     slave.lastUpdated = now;
 
     const stateChanged = prevState !== parsed.motorState;
@@ -1637,6 +1673,8 @@ app.post('/api/devices/:deviceId/telemetry', async (req, res) => {
   if (Number.isFinite(+body.loraSnr)) device.loraSnr = +body.loraSnr;
 
   if (device.role === 'MASTER') {
+    device.lastMasterPollAt = now;
+    device.hardwareOnline = true;
     const newStatus = String(body.status || 'ONLINE').toUpperCase();
     if (newStatus !== device.status) {
       device.status = newStatus;
@@ -1652,8 +1690,8 @@ app.post('/api/devices/:deviceId/telemetry', async (req, res) => {
     const prevMode = device.mode;
 
     // Support rawPacket "$C..." directly inside /telemetry as well
-    if (typeof body.rawPacket === 'string' && body.rawPacket.includes('$')) {
-      const parsed = parsePicTelemetryPacket(body.rawPacket);
+    if (typeof body.rawPacket === 'string' && (body.rawPacket.includes('$') || /R:\s*\d+/i.test(body.rawPacket))) {
+      const parsed = parsePicTelemetryPacket(body.rawPacket, device);
       if (parsed) {
         device.motorState = parsed.motorState;
         device.faultCode = parsed.faultCode;
@@ -1664,8 +1702,12 @@ app.post('/api/devices/:deviceId/telemetry', async (req, res) => {
         device.runTimeMinutes = parsed.runTimeMinutes;
         device.mode = parsed.mode;
         device.lastTelemetryPacket = parsed.rawPacket;
+        device.lastHardwarePacketAt = now;
+        device.hardwareOnline = true;
       }
     } else {
+      device.lastHardwarePacketAt = now;
+      device.hardwareOnline = true;
       if (body.motorState === 'ON' || body.motorState === 'OFF') {
         device.motorState = body.motorState;
       }
@@ -1700,7 +1742,7 @@ app.post('/api/devices/:deviceId/telemetry', async (req, res) => {
       }
       device.lastTelemetryPacket = formatPicTelemetryPacket(device);
     }
-    device.pinStates = getPicPinStates(device);
+    applyHardwareLiveness(device);
 
     const stateChanged = prevState !== device.motorState;
     const newFaultWhileOff = prevState === 'OFF' && device.motorState === 'OFF' &&
@@ -1846,32 +1888,79 @@ app.get('/api/masters/:masterId/commands', (req, res) => {
   const masterId = (req.params.masterId || '').trim().toUpperCase();
   const now = new Date().toISOString();
 
-  // Mark Master ONLINE & refresh linked Slaves whenever ESP32 Master polls commands
+  // Mark Master ONLINE whenever ESP32 Master polls commands
   const master = appState.devices.find(
     (d) => d.role === 'MASTER' && d.deviceId.toUpperCase() === masterId
   );
   if (master) {
     master.status = 'ONLINE';
+    master.hardwareOnline = true;
+    master.lastMasterPollAt = now;
     const reportedIp = String(req.query.ip || req.headers['x-controller-ip'] || '').trim();
     if (reportedIp && reportedIp !== master.controllerIp) {
       master.controllerIp = reportedIp;
       appState.preferences.controllerIp = reportedIp;
       appState.softApConfig.controllerIp = reportedIp;
     }
-    refreshLiveDeviceTelemetry(master);
     master.lastUpdated = now;
   }
 
   for (const d of appState.devices) {
     if (d.role !== 'MASTER' && (!d.masterId || d.masterId.toUpperCase() === masterId)) {
-      refreshLiveDeviceTelemetry(d);
+      applyHardwareLiveness(d);
     }
   }
 
-  const pending = appState.commandQueue.filter(
-    (cmd) => cmd.status === 'PENDING' && (cmd.masterId === masterId || cmd.deviceId === masterId)
+  const nowMs = Date.now();
+  let readyPending = appState.commandQueue.filter(
+    (cmd) =>
+      cmd.status === 'PENDING' &&
+      (cmd.masterId === masterId || cmd.deviceId === masterId) &&
+      (!cmd.notBefore || nowMs >= cmd.notBefore)
   );
-  res.json({ masterId, commands: pending });
+
+  // If no command is currently pending and >=9s have elapsed since last dispatch, schedule a single 'c' status poll
+  const hasFutureDelayedCmd = appState.commandQueue.some(
+    (cmd) =>
+      cmd.status === 'PENDING' &&
+      (cmd.masterId === masterId || cmd.deviceId === masterId) &&
+      cmd.notBefore &&
+      nowMs < cmd.notBefore
+  );
+
+  if (readyPending.length === 0 && !hasFutureDelayedCmd) {
+    const linkedSlave = appState.devices.find(
+      (d) => d.role !== 'MASTER' && (!d.masterId || d.masterId.toUpperCase() === masterId)
+    );
+    const lastDispatchMs = master?.lastCommandDispatchedAt || 0;
+    if (linkedSlave && (nowMs - lastDispatchMs) >= 9000) {
+      const autoPoll = enqueueDeviceCommand({
+        commandId: `CMD-${nowMs}-AUTOPOLL`,
+        timestamp: now,
+        masterId,
+        deviceId: linkedSlave.deviceId,
+        slaveAddress: linkedSlave.slaveAddress || null,
+        commandType: 'c',
+        loraFrame: 'c',
+        status: 'PENDING'
+      });
+      if (autoPoll) {
+        readyPending = [autoPoll];
+      }
+    }
+  }
+
+  // Return at most 1 command per poll so ESP32 never transmits back-to-back LoRa frames while PIC18F25K22 is busy
+  const commandsToSend = readyPending.slice(0, 1);
+  commandsToSend.forEach((cmd) => {
+    cmd.dispatched = true;
+    cmd.dispatchedAt = nowMs;
+  });
+  if (commandsToSend.length > 0 && master) {
+    master.lastCommandDispatchedAt = nowMs;
+  }
+
+  res.json({ masterId, commands: commandsToSend });
 });
 
 app.post('/api/masters/:masterId/commands/ack', async (req, res) => {
@@ -1881,15 +1970,18 @@ app.post('/api/masters/:masterId/commands/ack', async (req, res) => {
   const now = new Date().toISOString();
 
   let ackCount = 0;
+  let ackedNonPollDevice = null;
+
   appState.commandQueue.forEach((cmd) => {
-    if (
-      cmd.status === 'PENDING' &&
-      (cmd.masterId === masterId || cmd.deviceId === masterId) &&
-      (idSet.size === 0 || idSet.has(cmd.commandId))
-    ) {
+    const matchesMaster = cmd.masterId === masterId || cmd.deviceId === masterId;
+    const matchesIdOrDispatched = idSet.size > 0 ? idSet.has(cmd.commandId) : Boolean(cmd.dispatched);
+    if (cmd.status === 'PENDING' && matchesMaster && matchesIdOrDispatched) {
       cmd.status = 'ACKNOWLEDGED';
       cmd.acknowledgedAt = now;
       ackCount++;
+      if (cmd.commandType !== 'c') {
+        ackedNonPollDevice = cmd.deviceId;
+      }
     }
   });
 
@@ -1898,19 +1990,33 @@ app.post('/api/masters/:masterId/commands/ack', async (req, res) => {
   );
   if (master) {
     master.status = 'ONLINE';
+    master.hardwareOnline = true;
+    master.lastMasterPollAt = now;
     if (controllerIp && String(controllerIp).trim()) {
       master.controllerIp = String(controllerIp).trim();
       appState.preferences.controllerIp = master.controllerIp;
       appState.softApConfig.controllerIp = master.controllerIp;
     }
-    refreshLiveDeviceTelemetry(master);
     master.lastUpdated = now;
+  }
+
+  // Ensure a follow-up 'c' poll is scheduled 6.5s after a C#/C&/M command is acknowledged
+  if (ackedNonPollDevice) {
+    enqueueDeviceCommand({
+      commandId: `CMD-${Date.now()}-POSTACK-POLL`,
+      timestamp: now,
+      notBefore: Date.now() + 6500,
+      masterId,
+      deviceId: ackedNonPollDevice,
+      commandType: 'c',
+      loraFrame: 'c',
+      status: 'PENDING'
+    });
   }
 
   for (const d of appState.devices) {
     if (d.role !== 'MASTER' && (!d.masterId || d.masterId.toUpperCase() === masterId)) {
-      refreshLiveDeviceTelemetry(d);
-      d.lastUpdated = now;
+      applyHardwareLiveness(d);
     }
   }
 
@@ -1969,7 +2075,7 @@ app.all('/cloud-portal/newcustomerlogin.php', async (req, res) => {
 
 app.get('/cloud-portal/cdevicelist.php', (req, res) => {
   const cid = (req.query.customerid || appState.preferences.customerId || '').trim().toUpperCase();
-  appState.devices.forEach(refreshLiveDeviceTelemetry);
+  appState.devices.forEach(applyHardwareLiveness);
   const visibleDevices = cid
     ? appState.devices.filter((d) => !d.customerId || d.customerId.toUpperCase() === cid)
     : appState.devices;
@@ -1978,8 +2084,8 @@ app.get('/cloud-portal/cdevicelist.php', (req, res) => {
     ? visibleDevices.map((d) => {
         const isMaster = d.role === 'MASTER';
         const statusText = isMaster
-          ? `Master (${escapeHtml(d.status || 'ONLINE')}) • IP: ${escapeHtml(d.controllerIp || '-')} • Signal: ${escapeHtml(d.loraRssi ?? -67)} dBm (${escapeHtml(d.loraSnr ?? 9.5)} dB)`
-          : `Motor: ${escapeHtml(d.motorState)} (${escapeHtml(d.mode)}) • R/Y/B: ${escapeHtml(d.phaseVoltage?.r ?? 415)}/${escapeHtml(d.phaseVoltage?.y ?? 413)}/${escapeHtml(d.phaseVoltage?.b ?? 416)}V • CT1/2/3: ${escapeHtml(d.phaseCurrent?.r ?? 0)}/${escapeHtml(d.phaseCurrent?.y ?? 0)}/${escapeHtml(d.phaseCurrent?.b ?? 0)}A • Run: ${escapeHtml(d.runTimeFormatted || '00:00')} • PF: ${escapeHtml(d.powerFactor ?? 0)} • Flow: ${escapeHtml(d.waterFlowLpm ?? 0)} LPM`;
+          ? `Master (${escapeHtml(d.status || 'OFFLINE')}) • IP: ${escapeHtml(d.controllerIp || '-')} • Signal: ${escapeHtml(d.loraRssi ?? 0)} dBm (${escapeHtml(d.loraSnr ?? 0)} dB)`
+          : `Motor: ${escapeHtml(d.motorState)} (${escapeHtml(d.mode)}) • R/Y/B: ${escapeHtml(d.phaseVoltage?.r ?? 0)}/${escapeHtml(d.phaseVoltage?.y ?? 0)}/${escapeHtml(d.phaseVoltage?.b ?? 0)}V • CT1/2/3: ${escapeHtml(d.phaseCurrent?.r ?? 0)}/${escapeHtml(d.phaseCurrent?.y ?? 0)}/${escapeHtml(d.phaseCurrent?.b ?? 0)}A • Run: ${escapeHtml(d.runTimeFormatted || '00:00')} • PF: ${escapeHtml(d.powerFactor ?? 0)} • Flow: ${escapeHtml(d.waterFlowLpm ?? 0)} LPM`;
         const statusColor = isMaster
           ? '#00695C'
           : (d.motorState === 'ON' ? '#1B5E20' : '#C62828');
@@ -2118,7 +2224,7 @@ async function evaluateTimerSchedules() {
         d.lastOnStartedAt = nowIso;
         d.faultCode = 0;
         d.faultStatus = 'NORMAL';
-        const frame = buildCHashFrame(d);
+        const frame = buildCHashFrame(d, 'ON');
         d.lastCommandFrame = frame;
         d.lastUpdated = nowIso;
         enqueueDeviceCommand({
@@ -2139,13 +2245,13 @@ async function evaluateTimerSchedules() {
           triggerSource: 'TIMER_SCHEDULER',
           timestamp: nowIso
         });
-        refreshLiveDeviceTelemetry(d);
+        applyHardwareLiveness(d);
         await persistDevice(d);
       } else if (curHHMM === stopHHMM && d.motorState === 'ON' && d.lastScheduleTriggerKey !== `OFF-${curHHMM}`) {
         d.lastScheduleTriggerKey = `OFF-${curHHMM}`;
         const prevState = d.motorState;
         d.motorState = 'OFF';
-        const frame = buildCHashFrame(d);
+        const frame = buildCHashFrame(d, 'OFF');
         d.lastCommandFrame = frame;
         d.lastUpdated = nowIso;
         enqueueDeviceCommand({
@@ -2166,7 +2272,7 @@ async function evaluateTimerSchedules() {
           triggerSource: 'TIMER_SCHEDULER',
           timestamp: nowIso
         });
-        refreshLiveDeviceTelemetry(d);
+        applyHardwareLiveness(d);
         await persistDevice(d);
       }
     }
@@ -2178,7 +2284,7 @@ async function evaluateTimerSchedules() {
 async function startServer(portOverride = PORT) {
   const storage = await db.initDb(appState, STATE_FILE);
 
-  // Ensure loaded devices & softApConfig have live RYB voltage, current, runtime & updated Master LAN IP
+  // Ensure loaded devices & softApConfig use only real hardware liveness (no simulated telemetry)
   if (appState.preferences.controllerIp === '192.168.1.120') {
     appState.preferences.controllerIp = DEFAULT_CONTROLLER_IP;
   }
@@ -2194,7 +2300,7 @@ async function startServer(portOverride = PORT) {
       if (d.role === 'MASTER' && (!d.controllerIp || d.controllerIp === '192.168.1.120')) {
         d.controllerIp = appState.preferences.controllerIp || DEFAULT_CONTROLLER_IP;
       }
-      refreshLiveDeviceTelemetry(d);
+      applyHardwareLiveness(d);
     });
     await persistSettings();
   }
