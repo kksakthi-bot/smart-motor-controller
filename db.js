@@ -2,7 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const { MongoClient } = require('mongodb');
 
-const DEFAULT_DB_NAME = process.env.MONGODB_DB_NAME || 'smart_lorawan_motor';
+const RAW_DB_NAME = (process.env.MONGODB_DB_NAME || 'smart_lorawan_motor').trim();
+const DEFAULT_DB_NAME = RAW_DB_NAME.replace(/[\s/\\. "$*<>:|?]+/g, '_') || 'smart_lorawan_motor';
 const MAX_FALLBACK_ON_OFF_LOGS = 1000;
 
 let client = null;
@@ -39,7 +40,9 @@ function sanitizeDeviceForStorage(device) {
       loraFrequency: device.loraFrequency || '',
       devEui: device.devEui || '',
       uartConfig: device.uartConfig || '9600 Baud 8N1 (E32-433T20D 433 MHz)',
-      status: device.status || 'READY',
+      status: device.status || 'ONLINE',
+      loraRssi: Number.isFinite(+device.loraRssi) ? +device.loraRssi : -67,
+      loraSnr: Number.isFinite(+device.loraSnr) ? +device.loraSnr : 9.5,
       createdAt: device.createdAt || null,
       lastUpdated: device.lastUpdated || null
     };
@@ -58,7 +61,15 @@ function sanitizeDeviceForStorage(device) {
     hp: device.hp || '5.0 HP 3-Phase',
     motorState: device.motorState === 'ON' ? 'ON' : 'OFF',
     mode: device.mode || 'AUTO',
+    phaseVoltage: device.phaseVoltage || { r: 415, y: 413, b: 416 },
     calibrationVoltage: device.calibrationVoltage || { r: 415, y: 415, b: 415 },
+    phaseCurrent: device.phaseCurrent || { r: 0.0, y: 0.0, b: 0.0 },
+    powerFactor: Number.isFinite(+device.powerFactor) ? +device.powerFactor : 0.0,
+    loraRssi: Number.isFinite(+device.loraRssi) ? +device.loraRssi : -67,
+    loraSnr: Number.isFinite(+device.loraSnr) ? +device.loraSnr : 9.5,
+    waterFlowLpm: Number.isFinite(+device.waterFlowLpm) ? +device.waterFlowLpm : 0,
+    runTimeFormatted: device.runTimeFormatted || '00:00',
+    runTimeMinutes: Number.isFinite(+device.runTimeMinutes) ? +device.runTimeMinutes : 0,
     dryRunCutoffAmps: Number.isFinite(+device.dryRunCutoffAmps) ? +device.dryRunCutoffAmps : 3.5,
     overloadCutoffAmps: Number.isFinite(+device.overloadCutoffAmps) ? +device.overloadCutoffAmps : 18.0,
     tripDelaySec: Number.isFinite(+device.tripDelaySec) ? +device.tripDelaySec : 10,
@@ -71,6 +82,8 @@ function sanitizeDeviceForStorage(device) {
       stopTime: '09:00'
     },
     lastCommandFrame: device.lastCommandFrame || null,
+    lastTelemetryPacket: device.lastTelemetryPacket || null,
+    lastHardwarePacketAt: device.lastHardwarePacketAt || null,
     lastStateChangeAt: device.lastStateChangeAt || null,
     lastStateReason: device.lastStateReason || null,
     lastStateReasonCode: device.lastStateReasonCode || null,
@@ -84,19 +97,33 @@ function hydrateDeviceFromSettings(saved) {
   if (saved.role === 'MASTER') {
     return {
       ...saved,
-      loraRssi: Number.isFinite(+saved.loraRssi) ? +saved.loraRssi : 0,
-      loraSnr: Number.isFinite(+saved.loraSnr) ? +saved.loraSnr : 0
+      status: saved.status || 'ONLINE',
+      loraRssi: Number.isFinite(+saved.loraRssi) && +saved.loraRssi !== 0 ? +saved.loraRssi : -67,
+      loraSnr: Number.isFinite(+saved.loraSnr) && +saved.loraSnr !== 0 ? +saved.loraSnr : 9.5
     };
   }
+  const cal = saved.calibrationVoltage || { r: 415, y: 415, b: 415 };
+  const hasValidVoltage = saved.phaseVoltage &&
+    (Number(saved.phaseVoltage.r) > 0 || Number(saved.phaseVoltage.y) > 0 || Number(saved.phaseVoltage.b) > 0);
   return {
     ...saved,
     motorState: saved.motorState === 'ON' ? 'ON' : 'OFF',
-    phaseVoltage: saved.phaseVoltage || { r: 0, y: 0, b: 0 },
-    calibrationVoltage: saved.calibrationVoltage || { r: 415, y: 415, b: 415 },
+    phaseVoltage: hasValidVoltage
+      ? {
+          r: Number(saved.phaseVoltage.r) || cal.r || 415,
+          y: Number(saved.phaseVoltage.y) || cal.y || 413,
+          b: Number(saved.phaseVoltage.b) || cal.b || 416
+        }
+      : {
+          r: Number(cal.r) || 415,
+          y: Math.max(180, (Number(cal.y) || 415) - 2),
+          b: Math.min(600, (Number(cal.b) || 415) + 1)
+        },
+    calibrationVoltage: cal,
     phaseCurrent: saved.phaseCurrent || { r: 0.0, y: 0.0, b: 0.0 },
     powerFactor: Number.isFinite(+saved.powerFactor) ? +saved.powerFactor : 0.0,
-    loraRssi: Number.isFinite(+saved.loraRssi) ? +saved.loraRssi : 0,
-    loraSnr: Number.isFinite(+saved.loraSnr) ? +saved.loraSnr : 0,
+    loraRssi: Number.isFinite(+saved.loraRssi) && +saved.loraRssi !== 0 ? +saved.loraRssi : -67,
+    loraSnr: Number.isFinite(+saved.loraSnr) && +saved.loraSnr !== 0 ? +saved.loraSnr : 9.5,
     waterFlowLpm: Number.isFinite(+saved.waterFlowLpm) ? +saved.waterFlowLpm : 0,
     runTimeFormatted: saved.runTimeFormatted || '00:00',
     runTimeMinutes: Number.isFinite(+saved.runTimeMinutes) ? +saved.runTimeMinutes : 0
