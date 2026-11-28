@@ -288,13 +288,13 @@ function applyHardwareLiveness(device) {
 
   const lastHwMs = device.lastHardwarePacketAt ? new Date(device.lastHardwarePacketAt).getTime() : 0;
   const hasRecentHwPacket = lastHwMs > 0 && (Date.now() - lastHwMs) <= SLAVE_ONLINE_TIMEOUT_MS;
-  const masterAllowOnline = !linkedMaster || linkedMaster.hardwareOnline;
-  const isSlaveOnline = hasRecentHwPacket && masterAllowOnline;
+  const masterOnline = linkedMaster ? Boolean(linkedMaster.hardwareOnline) : false;
+  const isSlaveOnline = hasRecentHwPacket || masterOnline;
 
   device.hardwareOnline = isSlaveOnline;
 
   if (!isSlaveOnline) {
-    // Power is OFF or Slave is offline -> show 0V / 0A (no simulated telemetry)
+    // Power is OFF (both Master & Slave offline) -> show 0V / 0A and OFF
     device.motorState = 'OFF';
     device.phaseVoltage = { r: 0, y: 0, b: 0 };
     device.phaseCurrent = { r: 0.0, y: 0.0, b: 0.0 };
@@ -306,6 +306,33 @@ function applyHardwareLiveness(device) {
     device.runTimeDisplay = '00:00:00';
     device.runTimeMinutes = 0;
     device.runTimeSeconds = 0;
+    device.lastTelemetryPacket = formatPicTelemetryPacket(device);
+    device.pinStates = getPicPinStates(device);
+    return device;
+  }
+
+  // If no recent $C... packet from Slave within 30s, zero out measured voltages/currents (no simulation)
+  // but preserve motorState so remote START/STOP commands are never overwritten
+  if (!hasRecentHwPacket) {
+    device.phaseVoltage = { r: 0, y: 0, b: 0 };
+    device.phaseCurrent = { r: 0.0, y: 0.0, b: 0.0 };
+    device.powerFactor = 0.0;
+    device.waterFlowLpm = 0;
+    device.loraRssi = linkedMaster?.loraRssi || 0;
+    device.loraSnr = linkedMaster?.loraSnr || 0;
+    if (device.motorState === 'ON' && device.lastOnStartedAt) {
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - new Date(device.lastOnStartedAt).getTime()) / 1000));
+      const elapsedMins = Math.floor(elapsedSec / 60);
+      device.runTimeSeconds = elapsedSec;
+      device.runTimeMinutes = elapsedMins;
+      const hh = String(Math.floor(elapsedMins / 60) % 100).padStart(2, '0');
+      const mm = String(elapsedMins % 60).padStart(2, '0');
+      const ss = String(elapsedSec % 60).padStart(2, '0');
+      device.runTimeFormatted = `${hh}:${mm}`;
+      device.runTimeDisplay = `${hh}:${mm}:${ss}`;
+    } else {
+      device.runTimeDisplay = device.runTimeFormatted ? `${device.runTimeFormatted}:00` : '00:00:00';
+    }
     device.lastTelemetryPacket = formatPicTelemetryPacket(device);
     device.pinStates = getPicPinStates(device);
     return device;
