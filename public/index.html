@@ -2460,7 +2460,7 @@
                   <strong style="color:#E65100;">Y: ${escapeHtml(vy)}V</strong> •
                   <strong style="color:#1565C0;">B: ${escapeHtml(vb)}V</strong> •
                   <strong>CT1/2/3: ${escapeHtml(ct1)}/${escapeHtml(ct2)}/${escapeHtml(ct3)}A</strong> •
-                  Run: <strong>${escapeHtml(d.runTimeFormatted || '00:00')}</strong> •
+                  Run: <strong>${escapeHtml(d.runTimeDisplay || d.runTimeFormatted || '00:00')}</strong> •
                   PF: <strong>${escapeHtml(d.powerFactor ?? 0)}</strong> •
                   Flow: <strong>${escapeHtml(d.waterFlowLpm ?? 0)} LPM</strong>
                 </div>
@@ -2636,7 +2636,7 @@
               </div>
               <div class="telemetry-box">
                 <div class="telemetry-label">Run Time &amp; Power Factor</div>
-                <div class="telemetry-val">${escapeHtml(d.runTimeFormatted || '00:00')} (HH:MM) • PF ${escapeHtml(d.powerFactor ?? 0)}</div>
+                <div class="telemetry-val">${escapeHtml(d.runTimeDisplay || d.runTimeFormatted || '00:00')} • PF ${escapeHtml(d.powerFactor ?? 0)}</div>
               </div>
               <div class="telemetry-box">
                 <div class="telemetry-label">Water Flow &amp; LoRa Signal</div>

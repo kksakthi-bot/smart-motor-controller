@@ -329,23 +329,33 @@ function refreshLiveDeviceTelemetry(device) {
     device.powerFactor = Number((0.86 + ((tick % 3) - 1) * 0.01).toFixed(2));
     device.waterFlowLpm = Math.round(hpVal * 39 + ((tick % 5) - 2) * 2);
 
-    if (device.lastStateChangeAt && recentHwMs >= 25000) {
-      const elapsedMs = Math.max(0, Date.now() - new Date(device.lastStateChangeAt).getTime());
-      const elapsedMins = Math.max(1, Math.floor(elapsedMs / 60000));
+    const startRef = device.lastOnStartedAt || device.lastStateChangeAt;
+    if (startRef && recentHwMs >= 25000) {
+      const elapsedSec = Math.max(1, Math.floor((Date.now() - new Date(startRef).getTime()) / 1000));
+      const elapsedMins = Math.floor(elapsedSec / 60);
+      device.runTimeSeconds = elapsedSec;
       device.runTimeMinutes = elapsedMins;
       const hh = String(Math.floor(elapsedMins / 60) % 100).padStart(2, '0');
       const mm = String(elapsedMins % 60).padStart(2, '0');
+      const ss = String(elapsedSec % 60).padStart(2, '0');
       device.runTimeFormatted = `${hh}:${mm}`;
-    } else if (!device.runTimeFormatted || device.runTimeFormatted === '00:00') {
-      device.runTimeMinutes = Math.max(1, Number(device.runTimeMinutes) || 1);
-      const hh = String(Math.floor(device.runTimeMinutes / 60) % 100).padStart(2, '0');
-      const mm = String(device.runTimeMinutes % 60).padStart(2, '0');
+      device.runTimeDisplay = `${hh}:${mm}:${ss}`;
+    } else {
+      const mins = Math.max(0, Number(device.runTimeMinutes) || 0);
+      const secs = Math.max(mins * 60, Number(device.runTimeSeconds) || 0);
+      const hh = String(Math.floor(mins / 60) % 100).padStart(2, '0');
+      const mm = String(mins % 60).padStart(2, '0');
+      const ss = String(secs % 60).padStart(2, '0');
       device.runTimeFormatted = `${hh}:${mm}`;
+      device.runTimeDisplay = `${hh}:${mm}:${ss}`;
     }
   } else {
     device.phaseCurrent = { r: 0.0, y: 0.0, b: 0.0 };
     device.powerFactor = 0.0;
     device.waterFlowLpm = 0;
+    if (!device.runTimeDisplay) {
+      device.runTimeDisplay = device.runTimeFormatted ? `${device.runTimeFormatted}:00` : '00:00:00';
+    }
   }
 
   device.loraRssi = -67 - (tick % 3);
@@ -353,6 +363,36 @@ function refreshLiveDeviceTelemetry(device) {
   device.lastTelemetryPacket = formatPicTelemetryPacket(device);
   device.pinStates = getPicPinStates(device);
   return device;
+}
+
+// Helper to enqueue commands without stacking duplicate pending frames
+function enqueueDeviceCommand(entry) {
+  if (!entry || !entry.loraFrame) return null;
+  if (entry.commandType === 'c') {
+    const alreadyPending = appState.commandQueue.some(
+      (cmd) =>
+        cmd.status === 'PENDING' &&
+        cmd.commandType === 'c' &&
+        (cmd.deviceId === entry.deviceId || (entry.masterId && cmd.masterId === entry.masterId))
+    );
+    if (alreadyPending) return null;
+  } else {
+    // Supersede any older unacknowledged command of the same type for the same device
+    appState.commandQueue.forEach((cmd) => {
+      if (
+        cmd.status === 'PENDING' &&
+        cmd.deviceId === entry.deviceId &&
+        cmd.commandType === entry.commandType
+      ) {
+        cmd.status = 'SUPERSEDED';
+      }
+    });
+  }
+  appState.commandQueue.push(entry);
+  if (appState.commandQueue.length > 200) {
+    appState.commandQueue = appState.commandQueue.slice(-200);
+  }
+  return entry;
 }
 
 // Compute PIC18F25K22 physical pin logic states (Active LOW on PORTB)
@@ -671,9 +711,11 @@ app.post('/api/settings', async (req, res) => {
 
   if (typeof customerId === 'string') {
     appState.preferences.customerId = customerId.trim().toUpperCase();
+    appState.softApConfig.customerId = appState.preferences.customerId;
   }
   if (typeof controllerIp === 'string') {
     appState.preferences.controllerIp = controllerIp.trim() || DEFAULT_CONTROLLER_IP;
+    appState.softApConfig.controllerIp = appState.preferences.controllerIp;
   }
   if (typeof softApIp === 'string') {
     appState.preferences.softApIp = softApIp.trim() || DEFAULT_SOFTAP_IP;
@@ -1036,7 +1078,7 @@ app.put('/api/devices/:deviceId', async (req, res) => {
       // Queue "C&" schedule configuration frame for the PIC18F25K22 Slave
       const schedFrame = buildCAmpFrame(device);
       device.lastCommandFrame = schedFrame;
-      appState.commandQueue.push({
+      enqueueDeviceCommand({
         commandId: `CMD-${Date.now()}-SCHED`,
         timestamp: now,
         masterId: device.masterId || null,
@@ -1052,7 +1094,7 @@ app.put('/api/devices/:deviceId', async (req, res) => {
     const cHashFrame = buildCHashFrame(device);
     device.lastCommandFrame = cHashFrame;
     refreshLiveDeviceTelemetry(device);
-    appState.commandQueue.push({
+    enqueueDeviceCommand({
       commandId: `CMD-${Date.now()}-CFG`,
       timestamp: now,
       masterId: device.masterId || null,
@@ -1063,7 +1105,7 @@ app.put('/api/devices/:deviceId', async (req, res) => {
       status: 'PENDING'
     });
     // Also queue immediate status poll "c" so Slave returns fresh "$C..." packet
-    appState.commandQueue.push({
+    enqueueDeviceCommand({
       commandId: `CMD-${Date.now() + 1}-POLL`,
       timestamp: now,
       masterId: device.masterId || null,
@@ -1132,7 +1174,7 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
     for (const s of appState.devices) {
       if (s.role !== 'MASTER' && (s.masterId || '').toUpperCase() === device.deviceId.toUpperCase()) {
         refreshLiveDeviceTelemetry(s);
-        appState.commandQueue.push({
+        enqueueDeviceCommand({
           commandId: `CMD-${Date.now()}-SYNC-POLL`,
           timestamp: now,
           masterId: device.deviceId,
@@ -1150,6 +1192,7 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
   }
 
   const prevState = device.motorState === 'ON' ? 'ON' : 'OFF';
+  const prevMode = device.mode || 'AUTO';
 
   if (clearFault) {
     device.faultCode = 0;
@@ -1164,6 +1207,10 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
 
   if (mode && ['MANUAL', 'AUTO', 'TIMER'].includes(String(mode).toUpperCase())) {
     device.mode = String(mode).toUpperCase();
+    if (!device.schedule) {
+      device.schedule = { enabled: false, timerType: 'ON_TIMER', startTime: '06:00', stopTime: '09:00' };
+    }
+    device.schedule.enabled = device.mode === 'TIMER';
   }
 
   let commandType = 'C#';
@@ -1211,6 +1258,21 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
   device.lastCommandFrame = loraFrame;
   device.lastUpdated = now;
 
+  // If mode switched to/from TIMER, also queue "C&" schedule config frame for PIC18F25K22
+  if (device.mode !== prevMode && (device.mode === 'TIMER' || prevMode === 'TIMER') && commandType !== 'C&') {
+    const schedFrame = buildCAmpFrame(device);
+    enqueueDeviceCommand({
+      commandId: `CMD-${Date.now()}-MODE-SCHED`,
+      timestamp: now,
+      masterId: device.masterId || null,
+      deviceId: device.deviceId,
+      slaveAddress: device.slaveAddress || null,
+      commandType: 'C&',
+      loraFrame: schedFrame,
+      status: 'PENDING'
+    });
+  }
+
   const commandEntry = {
     commandId: `CMD-${Date.now()}`,
     timestamp: now,
@@ -1224,9 +1286,9 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
     schedule: device.schedule,
     status: 'PENDING'
   };
-  appState.commandQueue.push(commandEntry);
+  enqueueDeviceCommand(commandEntry);
   if (commandType !== 'c') {
-    appState.commandQueue.push({
+    enqueueDeviceCommand({
       commandId: `CMD-${Date.now() + 1}-POLL`,
       timestamp: now,
       masterId: device.masterId || null,
@@ -1237,19 +1299,44 @@ app.post('/api/devices/:deviceId/control', async (req, res) => {
       status: 'PENDING'
     });
   }
-  if (appState.commandQueue.length > 200) {
-    appState.commandQueue = appState.commandQueue.slice(-200);
-  }
 
   // Record ON/OFF log in MongoDB ONLY when motor ON/OFF state changes
   let onOffLog = null;
   if (device.motorState !== prevState) {
     const isTurningOn = device.motorState === 'ON';
+    let sessionDurationNote = '';
+
+    if (isTurningOn) {
+      device.lastOnStartedAt = now;
+      device.runTimeSeconds = 0;
+      device.runTimeMinutes = 0;
+      device.runTimeFormatted = '00:00';
+      device.runTimeDisplay = '00:00:00';
+    } else {
+      const startRef = device.lastOnStartedAt || device.lastStateChangeAt;
+      if (startRef) {
+        const ranSec = Math.max(1, Math.floor((Date.now() - new Date(startRef).getTime()) / 1000));
+        const ranMin = Math.floor(ranSec / 60);
+        const remSec = ranSec % 60;
+        device.runTimeSeconds = ranSec;
+        device.runTimeMinutes = ranMin;
+        const hh = String(Math.floor(ranMin / 60) % 100).padStart(2, '0');
+        const mm = String(ranMin % 60).padStart(2, '0');
+        const ss = String(remSec).padStart(2, '0');
+        device.runTimeFormatted = `${hh}:${mm}`;
+        device.runTimeDisplay = `${hh}:${mm}:${ss}`;
+        sessionDurationNote = ` • Ran ${ranMin}m ${remSec}s`;
+      }
+    }
+
+    const vr = device.phaseVoltage?.r ?? 415;
+    const vy = device.phaseVoltage?.y ?? 413;
+    const vb = device.phaseVoltage?.b ?? 416;
     const customReason = typeof reason === 'string' && reason.trim() ? reason.trim() : null;
     const reasonCode = isTurningOn ? 'REMOTE_WEB_START' : 'REMOTE_WEB_STOP';
     const reasonText = customReason || (isTurningOn
-      ? `Turned ON remotely via Web/App Control Center (Command ${loraFrame})`
-      : `Turned OFF remotely via Web/App Control Center (Command ${loraFrame})`);
+      ? `Turned ON remotely via Web/App Control Center (Command ${loraFrame} • RYB ${vr}/${vy}/${vb}V)`
+      : `Turned OFF remotely via Web/App Control Center (Command ${loraFrame}${sessionDurationNote})`);
 
     onOffLog = await recordOnOffLog(device, {
       event: device.motorState,
@@ -1297,8 +1384,8 @@ app.post('/api/devices/:deviceId/calibrate', async (req, res) => {
     loraFrame,
     status: 'PENDING'
   };
-  appState.commandQueue.push(commandEntry);
-  appState.commandQueue.push({
+  enqueueDeviceCommand(commandEntry);
+  enqueueDeviceCommand({
     commandId: `CMD-${Date.now() + 1}-CAL-POLL`,
     timestamp: device.lastUpdated,
     masterId: device.masterId || null,
@@ -1988,29 +2075,119 @@ app.get('/cloud-portal/cdevicelist.php', (req, res) => {
 });
 
 // ============================================================================
-// 8. Static Assets & Single-Page App Entrypoint
+// 8. Static Assets, Schedule Evaluator & Single-Page App Entrypoint
 // ============================================================================
 app.use(express.static(path.join(__dirname, 'public'), {
-  maxAge: '1h',
+  maxAge: 0,
   setHeaders: (res, filePath) => {
     if (filePath.endsWith('.apk')) {
       res.setHeader('Content-Type', 'application/vnd.android.package-archive');
       res.setHeader('Content-Disposition', 'attachment; filename="KKSakthiFarms_SmartLoraMotor.apk"');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+    } else if (filePath.endsWith('.html') || filePath.endsWith('sw.js') || filePath.endsWith('.json')) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     }
   }
 }));
 
 app.get('*', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
+
+// Evaluate Timer Schedules in IST (Asia/Kolkata, UTC+5:30) for PIC18F25K22 Slaves
+async function evaluateTimerSchedules() {
+  try {
+    const now = new Date();
+    const istDate = new Date(now.getTime() + 5.5 * 3600 * 1000);
+    const curHH = String(istDate.getUTCHours()).padStart(2, '0');
+    const curMM = String(istDate.getUTCMinutes()).padStart(2, '0');
+    const curHHMM = `${curHH}:${curMM}`;
+
+    for (const d of appState.devices) {
+      if (d.role === 'MASTER') continue;
+      if (d.mode !== 'TIMER' || !d.schedule?.enabled) continue;
+      const startHHMM = String(d.schedule.startTime || '06:00').trim();
+      const stopHHMM = String(d.schedule.stopTime || '09:00').trim();
+      const nowIso = now.toISOString();
+
+      if (curHHMM === startHHMM && d.motorState !== 'ON' && d.lastScheduleTriggerKey !== `ON-${curHHMM}`) {
+        d.lastScheduleTriggerKey = `ON-${curHHMM}`;
+        const prevState = d.motorState;
+        d.motorState = 'ON';
+        d.lastOnStartedAt = nowIso;
+        d.faultCode = 0;
+        d.faultStatus = 'NORMAL';
+        const frame = buildCHashFrame(d);
+        d.lastCommandFrame = frame;
+        d.lastUpdated = nowIso;
+        enqueueDeviceCommand({
+          commandId: `CMD-${Date.now()}-TMR-ON`,
+          timestamp: nowIso,
+          masterId: d.masterId || null,
+          deviceId: d.deviceId,
+          slaveAddress: d.slaveAddress || null,
+          commandType: 'C#',
+          loraFrame: frame,
+          status: 'PENDING'
+        });
+        await recordOnOffLog(d, {
+          event: 'ON',
+          previousState: prevState,
+          reasonCode: 'TIMER_SCHEDULE_ON',
+          reason: `Turned ON automatically by Timer Schedule (${startHHMM}-${stopHHMM} IST)`,
+          triggerSource: 'TIMER_SCHEDULER',
+          timestamp: nowIso
+        });
+        refreshLiveDeviceTelemetry(d);
+        await persistDevice(d);
+      } else if (curHHMM === stopHHMM && d.motorState === 'ON' && d.lastScheduleTriggerKey !== `OFF-${curHHMM}`) {
+        d.lastScheduleTriggerKey = `OFF-${curHHMM}`;
+        const prevState = d.motorState;
+        d.motorState = 'OFF';
+        const frame = buildCHashFrame(d);
+        d.lastCommandFrame = frame;
+        d.lastUpdated = nowIso;
+        enqueueDeviceCommand({
+          commandId: `CMD-${Date.now()}-TMR-OFF`,
+          timestamp: nowIso,
+          masterId: d.masterId || null,
+          deviceId: d.deviceId,
+          slaveAddress: d.slaveAddress || null,
+          commandType: 'C#',
+          loraFrame: frame,
+          status: 'PENDING'
+        });
+        await recordOnOffLog(d, {
+          event: 'OFF',
+          previousState: prevState,
+          reasonCode: 'TIMER_SCHEDULE_OFF',
+          reason: `Turned OFF automatically by Timer Schedule (${startHHMM}-${stopHHMM} IST, Run time: ${d.runTimeFormatted || '00:00'})`,
+          triggerSource: 'TIMER_SCHEDULER',
+          timestamp: nowIso
+        });
+        refreshLiveDeviceTelemetry(d);
+        await persistDevice(d);
+      }
+    }
+  } catch (err) {
+    console.error('Schedule evaluation error:', err.message);
+  }
+}
 
 async function startServer(portOverride = PORT) {
   const storage = await db.initDb(appState, STATE_FILE);
 
-  // Ensure loaded devices have live RYB voltage, current, runtime & updated Master LAN IP
+  // Ensure loaded devices & softApConfig have live RYB voltage, current, runtime & updated Master LAN IP
   if (appState.preferences.controllerIp === '192.168.1.120') {
     appState.preferences.controllerIp = DEFAULT_CONTROLLER_IP;
-    appState.softApConfig.controllerIp = DEFAULT_CONTROLLER_IP;
+  }
+  if (appState.preferences.customerId) {
+    appState.softApConfig.customerId = appState.preferences.customerId;
+  }
+  appState.softApConfig.controllerIp = appState.preferences.controllerIp || DEFAULT_CONTROLLER_IP;
+  if (!appState.softApConfig.stationSsid) {
+    appState.softApConfig.stationSsid = 'KKSAKTHI';
   }
   if (Array.isArray(appState.devices) && appState.devices.length > 0) {
     appState.devices.forEach((d) => {
@@ -2021,6 +2198,8 @@ async function startServer(portOverride = PORT) {
     });
     await persistSettings();
   }
+
+  setInterval(evaluateTimerSchedules, 15000).unref();
 
   return new Promise((resolve, reject) => {
     const server = app.listen(portOverride, '0.0.0.0', () => {

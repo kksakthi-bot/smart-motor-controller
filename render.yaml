@@ -18,6 +18,6 @@ services:
       - key: ON_OFF_LOG_TTL_DAYS
         value: 0
       - key: DEFAULT_CONTROLLER_IP
-        value: 192.168.1.120
+        value: 192.168.0.4
       - key: DEFAULT_SOFTAP_IP
         value: 192.168.4.1

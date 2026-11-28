@@ -7,5 +7,12 @@
   "orientation": "portrait",
   "background_color": "#1B5E20",
   "theme_color": "#1B5E20",
-  "icons": []
+  "icons": [
+    {
+      "src": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect width='192' height='192' rx='36' fill='%231B5E20'/><path d='M104 28L44 108h44v56l60-80h-44z' fill='%23A5D6A7'/></svg>",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }

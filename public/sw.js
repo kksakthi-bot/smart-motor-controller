@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smart-lora-motor-v1';
+const CACHE_NAME = 'smart-lora-motor-v2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -27,6 +27,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(event.request, { cache: 'no-store' })
+      .then((res) => {
+        if (res && res.status === 200) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

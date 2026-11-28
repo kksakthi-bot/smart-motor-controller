@@ -69,7 +69,10 @@ function sanitizeDeviceForStorage(device) {
     loraSnr: Number.isFinite(+device.loraSnr) ? +device.loraSnr : 9.5,
     waterFlowLpm: Number.isFinite(+device.waterFlowLpm) ? +device.waterFlowLpm : 0,
     runTimeFormatted: device.runTimeFormatted || '00:00',
+    runTimeDisplay: device.runTimeDisplay || device.runTimeFormatted || '00:00',
     runTimeMinutes: Number.isFinite(+device.runTimeMinutes) ? +device.runTimeMinutes : 0,
+    runTimeSeconds: Number.isFinite(+device.runTimeSeconds) ? +device.runTimeSeconds : 0,
+    lastOnStartedAt: device.lastOnStartedAt || null,
     dryRunCutoffAmps: Number.isFinite(+device.dryRunCutoffAmps) ? +device.dryRunCutoffAmps : 3.5,
     overloadCutoffAmps: Number.isFinite(+device.overloadCutoffAmps) ? +device.overloadCutoffAmps : 18.0,
     tripDelaySec: Number.isFinite(+device.tripDelaySec) ? +device.tripDelaySec : 10,
@@ -126,7 +129,10 @@ function hydrateDeviceFromSettings(saved) {
     loraSnr: Number.isFinite(+saved.loraSnr) && +saved.loraSnr !== 0 ? +saved.loraSnr : 9.5,
     waterFlowLpm: Number.isFinite(+saved.waterFlowLpm) ? +saved.waterFlowLpm : 0,
     runTimeFormatted: saved.runTimeFormatted || '00:00',
-    runTimeMinutes: Number.isFinite(+saved.runTimeMinutes) ? +saved.runTimeMinutes : 0
+    runTimeDisplay: saved.runTimeDisplay || saved.runTimeFormatted || '00:00',
+    runTimeMinutes: Number.isFinite(+saved.runTimeMinutes) ? +saved.runTimeMinutes : 0,
+    runTimeSeconds: Number.isFinite(+saved.runTimeSeconds) ? +saved.runTimeSeconds : 0,
+    lastOnStartedAt: saved.lastOnStartedAt || null
   };
 }
 
